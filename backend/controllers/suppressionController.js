@@ -4,7 +4,10 @@ const asyncHandler = require("../utils/asyncHandler");
 const response = require("../utils/response");
 const { recordAudit } = require("../services/auditService");
 const { verifyUnsubscribeToken } = require("../utils/unsubscribeToken");
-const { addSuppression, normalizeEmail } = require("../services/suppressionService");
+const {
+  addSuppression,
+  normalizeEmail,
+} = require("../services/suppressionService");
 
 // PUBLIC: GET /api/unsubscribe?token=... (validates only, no side effects)
 const validateUnsubscribe = asyncHandler(async (req, res) => {
@@ -33,15 +36,17 @@ const confirmUnsubscribe = asyncHandler(async (req, res) => {
     reason: "UNSUBSCRIBED",
   });
 
-  await prisma.emailEvent.create({
-    data: {
-      orgId: payload.orgId,
-      type: "UNSUBSCRIBED",
-      recipient: payload.email,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    },
-  }).catch(() => {});
+  await prisma.emailEvent
+    .create({
+      data: {
+        orgId: payload.orgId,
+        type: "UNSUBSCRIBED",
+        recipient: payload.email,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"],
+      },
+    })
+    .catch(() => {});
 
   return response.success(res, {
     unsubscribed: true,
@@ -50,86 +55,55 @@ const confirmUnsubscribe = asyncHandler(async (req, res) => {
   });
 });
 
-// PUBLIC: GET /api/suppressions/public/complaint (validate report-spam link)
+// PUBLIC: GET /api/unsubscribe/complaint?token=... (validates only)
 const validateComplaint = asyncHandler(async (req, res) => {
   const token = req.query.token || req.params.token;
   const payload = verifyUnsubscribeToken(token);
+
   if (!payload) {
-    throw new AppError("Invalid or tampered report-spam token.", 400);
+    throw new AppError("Invalid or tampered complaint token.", 400);
   }
-  return response.success(res, { valid: true, email: payload.email });
+
+  return response.success(res, {
+    valid: true,
+    email: payload.email,
+  });
 });
 
-// PUBLIC: POST /api/suppressions/public/complaint (immediately suppress recipient)
-const confirmComplaint = asyncHandler(async (req, res) => {
+// PUBLIC: POST /api/unsubscribe/complaint (reports spam)
+const reportComplaint = asyncHandler(async (req, res) => {
   const token = req.body.token || req.query.token;
   const payload = verifyUnsubscribeToken(token);
+
   if (!payload) {
-    throw new AppError("Invalid or tampered report-spam token.", 400);
+    throw new AppError("Invalid or tampered complaint token.", 400);
   }
 
-  const category = String(req.body.category || "Spam complaint").trim().slice(0, 120);
-  const details = String(req.body.details || "").trim().slice(0, 1000);
-
+  // Immediately suppress the recipient
   await addSuppression({
     orgId: payload.orgId,
     email: payload.email,
     reason: "COMPLAINT",
   });
 
-  await prisma.emailEvent.create({
-    data: {
-      orgId: payload.orgId,
-      type: "COMPLAINED",
-      recipient: payload.email,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-      metadata: {
-        category,
-        details: details || null,
+  // Record the complaint event
+  await prisma.emailEvent
+    .create({
+      data: {
+        orgId: payload.orgId,
+        type: "COMPLAINED",
+        recipient: payload.email,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"],
       },
-    },
-  }).catch(() => {});
+    })
+    .catch(() => {});
 
   return response.success(res, {
     complained: true,
     email: payload.email,
-    category,
-    details: details || null,
-    message: "Your complaint has been recorded. This email address will no longer receive campaign emails.",
-  });
-});
-
-// AUTH + ORG: GET /api/suppressions/stats
-const stats = asyncHandler(async (req, res) => {
-  const [total, grouped, recentEvents] = await Promise.all([
-    prisma.suppression.count({ where: { orgId: req.orgId } }),
-    prisma.suppression.groupBy({
-      by: ["reason"],
-      where: { orgId: req.orgId },
-      _count: { _all: true },
-    }),
-    prisma.emailEvent.findMany({
-      where: { orgId: req.orgId, type: "COMPLAINED" },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: { id: true, recipient: true, metadata: true, createdAt: true },
-    }).catch(() => []),
-  ]);
-  const counts = { BOUNCED: 0, UNSUBSCRIBED: 0, MANUAL_DNC: 0, COMPLAINT: 0 };
-  for (const row of grouped) counts[row.reason] = row._count?._all ?? 0;
-  const recentComplaints = (recentEvents || []).map((ev) => ({
-    id: ev.id,
-    email: ev.recipient,
-    category: ev.metadata?.category || "Spam complaint",
-    details: ev.metadata?.details || "",
-    createdAt: ev.createdAt,
-  }));
-  return response.success(res, {
-    total,
-    complaintCount: counts.COMPLAINT,
-    counts,
-    recentComplaints,
+    message:
+      "Your spam complaint has been recorded. You will no longer receive emails.",
   });
 });
 
@@ -142,9 +116,15 @@ const list = asyncHandler(async (req, res) => {
 
   const where = { orgId: req.orgId };
   if (search) {
-    where.email = { contains: search.trim().toLowerCase(), mode: "insensitive" };
+    where.email = {
+      contains: search.trim().toLowerCase(),
+      mode: "insensitive",
+    };
   }
-  if (reason && ["UNSUBSCRIBED", "BOUNCED", "MANUAL_DNC", "COMPLAINT"].includes(reason)) {
+  if (
+    reason &&
+    ["UNSUBSCRIBED", "BOUNCED", "MANUAL_DNC", "COMPLAINT"].includes(reason)
+  ) {
     where.reason = reason;
   }
 
@@ -168,7 +148,12 @@ const addManual = asyncHandler(async (req, res) => {
     throw new AppError("A valid email address is required.", 400);
   }
 
-  const validReason = ["UNSUBSCRIBED", "BOUNCED", "MANUAL_DNC", "COMPLAINT"].includes(reason)
+  const validReason = [
+    "UNSUBSCRIBED",
+    "BOUNCED",
+    "MANUAL_DNC",
+    "COMPLAINT",
+  ].includes(reason)
     ? reason
     : "MANUAL_DNC";
 
@@ -266,8 +251,7 @@ module.exports = {
   validateUnsubscribe,
   confirmUnsubscribe,
   validateComplaint,
-  confirmComplaint,
-  stats,
+  reportComplaint,
   list,
   addManual,
   remove,

@@ -141,4 +141,91 @@ const dismissCandidates = async (orgId, keys) => {
   return res.count;
 };
 
-module.exports = { saveCandidates, listCandidates, markAdded, dismissCandidates, keyOf, emailOf };
+
+// Fetch all leads saved in the organization's Selected Leads list.
+const listSelectedCandidates = async (orgId) => {
+  if (!orgId) return { leads: [], total: 0 };
+
+  const rows = await prisma.findLeadCandidate.findMany({
+    where: {
+      orgId,
+      selected: true,
+    },
+    orderBy: [{ score: "desc" }, { id: "asc" }],
+  });
+
+  const leads = rows.map((r) => ({
+    ...r.data,
+    __key: r.emailKey,
+  }));
+
+  return {
+    leads,
+    total: leads.length,
+  };
+};
+
+// Add scraped leads to the Selected Leads list.
+const addSelectedCandidates = async (orgId, keys) => {
+  const list = [
+    ...new Set(
+      (keys || [])
+        .map((k) => String(k || "").trim())
+        .filter(Boolean)
+    ),
+  ];
+
+  if (!orgId || list.length === 0) return 0;
+
+  const res = await prisma.findLeadCandidate.updateMany({
+    where: {
+      orgId,
+      emailKey: { in: list },
+    },
+    data: {
+      selected: true,
+    },
+  });
+
+  return res.count;
+};
+
+// Remove leads from Selected Leads without deleting the original candidates.
+const removeSelectedCandidates = async (orgId, keys) => {
+  const list = [
+    ...new Set(
+      (keys || [])
+        .map((k) => String(k || "").trim())
+        .filter(Boolean)
+    ),
+  ];
+
+  if (!orgId || list.length === 0) return 0;
+
+  const res = await prisma.findLeadCandidate.updateMany({
+    where: {
+      orgId,
+      emailKey: { in: list },
+      selected: true,
+    },
+    data: {
+      selected: false,
+    },
+  });
+
+  return res.count;
+};
+
+
+
+module.exports = {
+  saveCandidates,
+  listCandidates,
+  markAdded,
+  dismissCandidates,
+  listSelectedCandidates,
+  addSelectedCandidates,
+  removeSelectedCandidates,
+  keyOf,
+  emailOf,
+};

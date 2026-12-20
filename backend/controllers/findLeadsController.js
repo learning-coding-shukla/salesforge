@@ -6,28 +6,17 @@ const { prisma } = require("../config/postgres");
 const { recordActivity } = require("../services/leadActivityService");
 const { enrollLeadInActiveCampaigns } = require("../services/campaignAutomationService");
 const { tagNamesFor, tagLead } = require("../services/autoTagService");
-const { listCandidates, markAdded, dismissCandidates } = require("../services/findLeadCandidateService");
+const {
+  listCandidates,
+  markAdded,
+  dismissCandidates,
+  listSelectedCandidates,
+  addSelectedCandidates,
+  removeSelectedCandidates,
+} = require("../services/findLeadCandidateService");
 const asyncHandler = require("../utils/asyncHandler");
 const response = require("../utils/response");
 const { AppError } = require("../middleware/errorHandler");
-const { getSlot } = require("../utils/findLeadsSlots");
-const {
-  NO_PREFS_HINT,
-  validateFindPreferences,
-  readSavedPreferences,
-  pickRoleForSlot,
-  buildNextSearch,
-  formatNextSearchLabel,
-} = require("../utils/findLeadsPreferences");
-
-// One Redis key per user and slot; expires shortly after the slot ends.
-const slotKey = (userId, startMs) => `find-leads-slot:${userId}:${startMs}`;
-const isRedisReady = () => Boolean(redisClient && redisClient.isOpen !== false);
-const releaseSlot = async (key) => {
-  if (key && isRedisReady()) {
-    await redisClient.del(key).catch(() => {});
-  }
-};
 
 const SCRAPER_API_URL = (
   process.env.JOB_SCRAPER_URL ||
@@ -102,137 +91,28 @@ const parseHrEmail = (hrContact) => {
   };
 };
 
-// 0a. GET /api/leads/find/preferences  (per-user Auto Find Leads roles & location)
-const getFindPreferences = asyncHandler(async (req, res) => {
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.id },
-    select: { findLeadsPreferences: true },
-  });
-  const prefs = readSavedPreferences(user?.findLeadsPreferences);
-  return response.success(res, { roles: prefs.roles, location: prefs.location });
-});
-
-// 0b. PUT /api/leads/find/preferences  ({ roles: string[], location: string })
-const updateFindPreferences = asyncHandler(async (req, res) => {
-  const validated = validateFindPreferences(req.body);
-  const { slotIndex } = getSlot();
-
-  await prisma.user.update({
-    where: { id: req.user.id },
-    data: {
-      findLeadsPreferences: {
-        roles: validated.roles,
-        location: validated.location,
-        anchorSlot: slotIndex,
-        updatedAt: new Date().toISOString(),
-      },
-    },
-  });
-
-  return response.success(res, { roles: validated.roles, location: validated.location });
-});
-
-// 0c. GET /api/leads/find/slot  (can this user start Discover in the current slot + nextSearch preview)
-const getFindSlot = asyncHandler(async (req, res) => {
-  const nowMs = Date.now();
-  const slot = getSlot(nowMs);
-  const user = await prisma.user.findUnique({
-    where: { id: req.user.id },
-    select: { findLeadsPreferences: true },
-  });
-  const prefs = readSavedPreferences(user?.findLeadsPreferences);
-  const hasPreferences = prefs.roles.length > 0;
-
-  let used = false;
-  if (isRedisReady()) {
-    try {
-      used = Boolean(await redisClient.get(slotKey(req.user.id, slot.slotStartMs)));
-    } catch (err) {
-      console.error("Find Leads slot status skipped (Redis unavailable):", err.message);
-    }
-  }
-
-  const canRun = !used;
-  const nextSearch = buildNextSearch(prefs, slot, { canRun, nowMs });
-
-  return response.success(res, {
-    canRun,
-    nextSlotAt: new Date(slot.nextSlotMs).toISOString(),
-    tz: slot.tz,
-    hasPreferences,
-    nextSearch,
-  });
-});
-
 // 1. POST /api/leads/find
 const findLeads = asyncHandler(async (req, res) => {
-  const { searchQuery, searchType = "all" } = req.body || {};
+  const { searchQuery, searchType = "all" } = req.body;
 
-  let effectiveQuery = typeof searchQuery === "string" ? searchQuery.trim() : "";
-  let effectiveLocation = "";
-  let claimedKey = null;
-
-  if (searchType === "discover") {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { findLeadsPreferences: true },
-    });
-    const prefs = readSavedPreferences(user?.findLeadsPreferences);
-    if (prefs.roles.length === 0) {
-      throw new AppError(NO_PREFS_HINT, 400);
-    }
-
-    const nowMs = Date.now();
-    const slot = getSlot(nowMs);
-    const key = slotKey(req.user.id, slot.slotStartMs);
-    const ttl = Math.max(60, Math.ceil((slot.nextSlotMs - nowMs) / 1000) + 60);
-
-    // Fail open: if Redis is down, skip slot locking so Find Leads still works.
-    let redisOk = isRedisReady();
-    let claimed = null;
-    if (redisOk) {
-      try {
-        claimed = await redisClient.set(key, "1", { NX: true, EX: ttl });
-      } catch (err) {
-        redisOk = false;
-        console.error("Find Leads slot check skipped (Redis unavailable):", err.message);
-      }
-    }
-    if (redisOk && !claimed) {
-      const nextSearch = buildNextSearch(prefs, slot, { canRun: false, nowMs });
-      const nextLabel = formatNextSearchLabel(nextSearch, slot.tz);
-      return res.status(429).json({
-        success: false,
-        message: `You already searched in this time slot. ${nextLabel}`,
-        nextSlotAt: new Date(slot.nextSlotMs).toISOString(),
-        nextSearch,
-      });
-    }
-    if (redisOk) claimedKey = key;
-
-    // Rotate 1 role per slot; keeps free default LinkedIn scraper engine (no paid keys).
-    effectiveQuery = pickRoleForSlot(prefs, slot.slotIndex);
-    effectiveLocation = prefs.location || "";
-  } else if (!effectiveQuery) {
+  if (!searchQuery) {
     throw new AppError("searchQuery is required", 400);
-  }
-
-  const scrapePayload = {
-    query: effectiveQuery,
-    search_type: searchType,
-    limit: 10,
-  };
-  if (effectiveLocation) {
-    scrapePayload.location = effectiveLocation;
   }
 
   let fastapiRes;
 
   try {
-    fastapiRes = await axios.post(`${SCRAPER_API_URL}/scrape`, scrapePayload, { timeout: 60000 });
+    fastapiRes = await axios.post(
+      `${SCRAPER_API_URL}/scrape`,
+      {
+        query: searchQuery,
+        search_type: searchType,
+        limit: 10,
+      },
+      { timeout: 60000 }
+    );
   } catch (error) {
     console.error("Scraper start failed:", error.message);
-    await releaseSlot(claimedKey);
 
     throw new AppError(
       "Could not reach the scraper service. It may be waking up, please try again in a minute.",
@@ -242,25 +122,13 @@ const findLeads = asyncHandler(async (req, res) => {
 
   const fastapiJobId = fastapiRes.data.job_id;
 
-  let job;
-  try {
-    job = await findLeadsQueue.add("poll-fastapi", {
-      fastapiJobId,
-      orgId: req.orgId,
-      searchType,
-      slotKey: claimedKey,
-    });
-  } catch (err) {
-    await releaseSlot(claimedKey);
-    throw err;
-  }
-
-  return response.success(res, {
-    jobId: job.id,
-    ...(searchType === "discover"
-      ? { search: { role: effectiveQuery, location: effectiveLocation } }
-      : {}),
+  const job = await findLeadsQueue.add("poll-fastapi", {
+    fastapiJobId,
+    orgId: req.orgId,
+    searchType,
   });
+
+  return response.success(res, { jobId: job.id });
 });
 
 // 1b. GET /api/leads/find/candidates?search=  (instant: read from the database, no scraper)
@@ -276,14 +144,44 @@ const dismissFindCandidates = asyncHandler(async (req, res) => {
   const removed = await dismissCandidates(req.orgId, keys);
   return response.success(res, { removed });
 });
+// GET /api/leads/find/selected
+const getSelectedLeads = asyncHandler(async (req, res) => {
+  const result = await listSelectedCandidates(req.orgId);
+  return response.success(res, result);
+});
+
+// POST /api/leads/find/selected
+const addSelectedLeads = asyncHandler(async (req, res) => {
+  const keys = Array.isArray(req.body?.keys) ? req.body.keys : [];
+
+  if (keys.length === 0) {
+    throw new AppError("Select at least one lead to add.", 400);
+  }
+
+  const added = await addSelectedCandidates(req.orgId, keys);
+
+  return response.success(res, { added });
+});
+
+// POST /api/leads/find/selected/remove
+const removeSelectedLeads = asyncHandler(async (req, res) => {
+  const keys = Array.isArray(req.body?.keys) ? req.body.keys : [];
+
+  if (keys.length === 0) {
+    throw new AppError("Select at least one lead to remove.", 400);
+  }
+
+  const removed = await removeSelectedCandidates(req.orgId, keys);
+
+  return response.success(res, { removed });
+});
 
 // 2. GET /api/leads/find/:jobId
 const getFindLeadsStatus = asyncHandler(async (req, res) => {
   const { jobId } = req.params;
   const job = await findLeadsQueue.getJob(jobId);
 
-  // Never expose another organization's search results.
-  if (!job || String(job.data?.orgId ?? "") !== String(req.orgId ?? "")) {
+  if (!job) {
     throw new AppError("Job not found", 404);
   }
 
@@ -327,37 +225,21 @@ const getFindLeadsStatus = asyncHandler(async (req, res) => {
     });
   }
 
-  // While a search runs, its leads are saved as they are found. `found` tells the screen how many there are
-  // so far (it reads the new ones from the database); a failed search keeps what it had already saved.
-  const readProgress = async () => {
-    try {
-      const raw = await redisClient.get(`find-leads-progress:${jobId}`);
-      return raw ? JSON.parse(raw) : {};
-    } catch (err) {
-      return {};
-    }
-  };
-
   if (state === "failed") {
-    const progress = await readProgress();
     return response.success(res, {
       status: "error",
       error: job.failedReason,
-      found: progress.found || 0,
     });
   }
 
-  const progress = await readProgress();
   return response.success(res, {
     status: "running",
-    found: progress.found || 0,
-    progress,
   });
 });
 
 // 3. POST /api/leads/find/:jobId/confirm
 const confirmFindLeads = asyncHandler(async (req, res) => {
-  const { selectedLeads, addToSelectedList = true } = req.body;
+  const { selectedLeads } = req.body;
 
   if (!Array.isArray(selectedLeads)) {
     throw new AppError("selectedLeads must be an array", 400);
@@ -366,36 +248,6 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
   const results = {
     created: [],
     skipped: [],
-    selectedLeadIds: [],
-  };
-
-  let selectedTag = null;
-  const attachToSelectedList = async (leadId) => {
-    if (!addToSelectedList || !leadId) return;
-    try {
-      if (!selectedTag) {
-        selectedTag = await prisma.tag.upsert({
-          where: { orgId_slug: { orgId: req.orgId, slug: "selected-leads" } },
-          update: {},
-          create: {
-            orgId: req.orgId,
-            userId: req.user.id,
-            name: "Selected Leads",
-            slug: "selected-leads",
-            color: "#00b5ad",
-          },
-        });
-      }
-      await prisma.leadTag.createMany({
-        data: [{ leadId, tagId: selectedTag.id }],
-        skipDuplicates: true,
-      });
-      if (!results.selectedLeadIds.includes(leadId)) {
-        results.selectedLeadIds.push(leadId);
-      }
-    } catch (selErr) {
-      console.error("Failed to attach Selected Leads tag:", selErr.message);
-    }
   };
 
   for (const item of selectedLeads) {
@@ -452,11 +304,8 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
     }
 
     // Extract and validate the email independently on the backend.
-    const rawEmailSource = [item["HR EMAIL"], hrContact]
-      .filter((v) => v && !/^not\s*disclosed$/i.test(String(v).trim()))
-      .join(" ");
     const { email: parsedEmail, reason } =
-      parseHrEmail(rawEmailSource || hrContact);
+      parseHrEmail(hrContact);
 
     if (!parsedEmail) {
       const hasPhone = /\d{8,}/.test(String(item["HR PHONE"] || ""));
@@ -474,11 +323,6 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
     const jobTitle = item["JOB TITLE"] || null;
     const location = item["AREA / LOCATION"] || null;
     const score = item["SCORE"] || 0;
-    const rawPhone = String(item["HR PHONE"] || "").trim();
-    const phone =
-      rawPhone && !/^not\s*disclosed$/i.test(rawPhone)
-        ? rawPhone
-        : (hrContact.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/)?.[0] || null);
 
     // Use the HR person's own name (e.g. "Priyanka Pandita"); fall back to "HR — Company".
     const hrName = String(item["HR NAME"] || "").trim();
@@ -513,9 +357,6 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
       });
 
       if (existing) {
-        if (existing.orgId === req.orgId) {
-          await attachToSelectedList(existing.id);
-        }
         results.skipped.push({
           item,
           reason: "Lead with this email already exists",
@@ -527,7 +368,6 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
         data: {
           name: leadName,
           email: parsedEmail,
-          phone,
           companyName,
           jobTitle,
           location,
@@ -539,7 +379,6 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
           addedById: req.user.id,
         },
       });
-      await attachToSelectedList(lead.id);
 
       await recordActivity({
         leadId: lead.id,
@@ -590,12 +429,12 @@ const confirmFindLeads = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
-  getFindPreferences,
-  updateFindPreferences,
-  getFindSlot,
   dismissFindCandidates,
   getCandidates,
   findLeads,
   getFindLeadsStatus,
   confirmFindLeads,
+  getSelectedLeads,
+  addSelectedLeads,
+  removeSelectedLeads,
 };

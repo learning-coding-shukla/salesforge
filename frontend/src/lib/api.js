@@ -19,10 +19,9 @@ export const api = axios.create({
 const TOKEN_KEY = "salesforge.token";
 const USER_KEY = "salesforge.user";
 const ORG_KEY = "salesforge.org";
-
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t) => localStorage.setItem(TOKEN_KEY, t),
+  set: (token) => localStorage.setItem(TOKEN_KEY, token),
   clear: () => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -30,6 +29,13 @@ export const tokenStore = {
   },
 };
 
+export function clearAuthState() {
+  tokenStore.clear();
+
+  // Remove legacy keys from previous authentication implementations.
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("user");
+}
 export const userStore = {
   get: () => {
     try { return JSON.parse(localStorage.getItem(USER_KEY) || "null"); } catch { return null; }
@@ -44,10 +50,7 @@ export const orgStore = {
   set: (o) => localStorage.setItem(ORG_KEY, JSON.stringify(o)),
 };
 
-export function clearAuthState() {
-  localStorage.removeItem('authToken');
-  localStorage.removeItem('user');
-}
+
 
 // Attach the bearer token and a request id to every request.
 api.interceptors.request.use((config) => {
@@ -78,10 +81,7 @@ api.interceptors.response.use(
       window.location.pathname.startsWith("/admin") ||
       window.location.pathname.startsWith("/admin-login")
     );
-    const isOnPublicUnsubscribe = typeof window !== "undefined" && (
-      window.location.pathname.startsWith("/unsubscribe") ||
-      window.location.pathname.startsWith("/report-spam")
-    );
+    const isOnPublicUnsubscribe = typeof window !== "undefined" && window.location.pathname.startsWith("/unsubscribe");
 
     if (status === 401 && !isAuthRequest) {
       tokenStore.clear();
