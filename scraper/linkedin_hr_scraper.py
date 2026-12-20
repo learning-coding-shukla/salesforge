@@ -18,7 +18,7 @@ by URL, then by company + title, then by company alone. Every HR email / phone i
 lead_validation.py before it can reach the CRM.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 import html as _html
 import os
 import random
@@ -45,10 +45,9 @@ OUTPUT_DIR = Path(os.environ.get("SCRAPER_OUTPUT_DIR") or (HERE / "output"))
 
 GUEST_SEARCH = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
 GUEST_POSTING = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}"
-USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-              "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ""(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
 PAGE_SIZE = 25
-
+LINKEDIN_RATE_LIMITED = False
 Fetcher = Callable[[str], str]
 
 # ----------------------------------------------------------------------
@@ -177,29 +176,49 @@ def match_existing_hr(lead: Dict[str, Any], hr_index: Dict[str, Any]) -> Dict[st
 # Discovery - LinkedIn guest API (plain HTTP)
 # ----------------------------------------------------------------------
 def http_fetch(url: str, retries: int = 3, timeout: int = 25) -> str:
-    """GET with a browser user-agent and back-off on 429/5xx. Returns '' on failure."""
+    """GET with a browser user-agent and back-off on temporary server errors."""
     delay = 2.0
+    global LINKEDIN_RATE_LIMITED
+
     for attempt in range(retries):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+        )
+
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read().decode("utf-8", errors="replace")
+
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 504) and attempt < retries - 1:
+            # LinkedIn rate limit: stop immediately instead of retrying.
+            if e.code == 429:
+                LINKEDIN_RATE_LIMITED = True
+                print("[-] LinkedIn rate limit reached (HTTP 429). Skipping further requests.")
+                return ""
+
+            # Retry temporary server errors.
+            if e.code in (500, 502, 503, 504) and attempt < retries - 1:
                 time.sleep(delay + random.random())
                 delay *= 2
                 continue
+
             print(f"[-] HTTP {e.code} for {url[:90]}")
             return ""
-        except Exception as e:  # network down, DNS, timeout
+
+        except Exception as e:
             if attempt < retries - 1:
                 time.sleep(delay)
                 delay *= 2
                 continue
+
             print(f"[-] Request failed ({e.__class__.__name__}): {url[:90]}")
             return ""
-    return ""
 
+    return ""
 
 def parse_search_cards(markup: str) -> List[Dict[str, str]]:
     """Parse the HTML fragment returned by the guest search API into job dicts."""
@@ -281,13 +300,23 @@ def discover_playwright(keywords: str, location: str, max_pages: int, headful: b
         try:
             context = browser.new_context(user_agent=USER_AGENT)
             page = context.new_page()
-            page.goto(f"https://www.linkedin.com/jobs/search/?{params}", wait_until="domcontentloaded")
+            page.set_default_navigation_timeout(20000)
+            page.goto(
+    f"https://www.linkedin.com/jobs/search/?{params}",
+    wait_until="domcontentloaded",
+    timeout=20000,
+)
+            
             if "login" in page.url.lower() or "authwall" in page.url.lower():
                 print("[-] LinkedIn asked for sign-in; browser fallback blocked.")
                 return []
             for _ in range(6 + 2 * max_pages):
-                page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
-                page.wait_for_timeout(900)
+                try:
+                    page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
+                    page.wait_for_timeout(900)
+                except Exception as e:
+                    print(f"[-] Browser scrolling interrupted: {e}")
+                    break
             jobs = parse_search_cards("<ul>" + "".join(
                 f"<li>{h}</li>" for h in page.eval_on_selector_all(
                     "div.base-card, li", "els => els.map(e => e.innerHTML)")) + "</ul>")
@@ -324,16 +353,11 @@ def run_master_job_army(search_query: Optional[str] = None, headful: bool = Fals
                         location: str = "", max_pages: int = 2, fetch: Fetcher = http_fetch,
                         hr_index: Optional[Dict[str, Any]] = None, use_browser_fallback: bool = True,
                         pause: float = 1.0, args: Optional[argparse.Namespace] = None,
-                        time_budget: Optional[float] = None, workers: int = 6,
-                        on_lead: Optional[Callable[[Dict[str, Any]], None]] = None) -> List[Dict[str, Any]]:
+                        time_budget: Optional[float] = None, workers: int = 6) -> List[Dict[str, Any]]:
     """Discover jobs, attach + validate HR contacts, score, drop expired/invalid, return best-first.
 
     time_budget (seconds): stop reading job detail pages after this long and return what we have
-    (cards still give company + title, so partial results are real leads). None = no limit (CLI).
-
-    on_lead (streaming): called with each finished lead as soon as its job page has been read, instead of
-    waiting for all pages. Leads then use the default confidence cutoffs (the batch is not complete yet).
-    The full list is still returned at the end, exactly as before."""
+    (cards still give company + title, so partial results are real leads). None = no limit (CLI)."""
     if args is not None:  # CLI namespace support
         search_query = search_query or args.query
         location = location or args.location
@@ -358,7 +382,7 @@ def run_master_job_army(search_query: Optional[str] = None, headful: bool = Fals
     detail_fetch = detail_fetch_quick if interactive else fetch
     want = (limit * 3) if limit else 0
     jobs = discover_guest(keywords, where, max_pages, fetch=search_fetch, want=want, pause=pause)
-    if not jobs and use_browser_fallback and not (deadline and time.monotonic() > deadline):
+    if not jobs and use_browser_fallback:
         print("[*] Guest API returned nothing - trying the browser fallback.")
         jobs = discover_playwright(keywords, where, max_pages, headful=headful)
     print(f"[+] {len(jobs)} job cards discovered")
@@ -379,70 +403,33 @@ def run_master_job_army(search_query: Optional[str] = None, headful: bool = Fals
             time.sleep(random.uniform(0.3, pause))
         return detail
 
+    if time_budget and len(unique_jobs) > 1:
+        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+            details = list(pool.map(get_detail, unique_jobs))
+    else:
+        details = [get_detail(j) for j in unique_jobs]
+    skipped = sum(1 for d in details if not d)
+    if deadline and time.monotonic() > deadline:
+        print(f"[*] Time budget of {time_budget:.0f}s reached; {skipped} jobs were kept from their card data.")
+
     leads: List[Dict[str, Any]] = []
     stats = {"expired": 0, "invalid": 0}
-
-    def make_lead(job: Dict[str, str], detail: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    for job, detail in zip(unique_jobs, details):
         if detail.get("expired"):
             stats["expired"] += 1
-            return None
+            continue
         lead = match_existing_hr(build_lead(job, detail, search_query), hr_index)
         lead["SCORE"] = score_lead(lead)
         if is_blank(lead["COMPANY"]) or is_blank(lead["JOB TITLE"]):
             stats["invalid"] += 1
-            return None
-        return lead
-
-    skipped = 0
-    if on_lead is not None:
-        # Streaming: hand every lead over the moment its detail page is read (fastest first).
-        def stream_one(job: Dict[str, str], detail: Dict[str, Any]) -> None:
-            lead = make_lead(job, detail)
-            if lead is None:
-                return
-            lead["CONFIDENCE"], lead["CONFIDENCE_REASON"] = lead_confidence(lead, score=lead["SCORE"])
-            lead["CONFIDENCE_SCORE"] = confidence_score(lead, lead["CONFIDENCE"], score=lead["SCORE"])
-            leads.append(lead)
-            try:
-                on_lead(lead)
-            except Exception as e:  # a failing consumer must never stop the search
-                print(f"[-] on_lead callback failed: {e}")
-
-        if len(unique_jobs) > 1:
-            with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-                futures = {pool.submit(get_detail, j): j for j in unique_jobs}
-                for fut in as_completed(futures):
-                    try:
-                        detail = fut.result()
-                    except Exception:
-                        detail = {}
-                    skipped += 0 if detail else 1
-                    stream_one(futures[fut], detail)
-        else:
-            for job in unique_jobs:
-                detail = get_detail(job)
-                skipped += 0 if detail else 1
-                stream_one(job, detail)
-    else:
-        if time_budget and len(unique_jobs) > 1:
-            with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-                details = list(pool.map(get_detail, unique_jobs))
-        else:
-            details = [get_detail(j) for j in unique_jobs]
-        skipped = sum(1 for d in details if not d)
-        for job, detail in zip(unique_jobs, details):
-            lead = make_lead(job, detail)
-            if lead is not None:
-                leads.append(lead)
-    if deadline and time.monotonic() > deadline:
-        print(f"[*] Time budget of {time_budget:.0f}s reached; {skipped} jobs were kept from their card data.")
+            continue
+        leads.append(lead)
 
     # Score is known only now, so confidence is settled here (cutoffs adapt to this batch).
-    if on_lead is None:
-        cutoffs = batch_cutoffs([l["SCORE"] for l in leads])
-        for l in leads:
-            l["CONFIDENCE"], l["CONFIDENCE_REASON"] = lead_confidence(l, score=l["SCORE"], cutoffs=cutoffs)
-            l["CONFIDENCE_SCORE"] = confidence_score(l, l["CONFIDENCE"], score=l["SCORE"])
+    cutoffs = batch_cutoffs([l["SCORE"] for l in leads])
+    for l in leads:
+        l["CONFIDENCE"], l["CONFIDENCE_REASON"] = lead_confidence(l, score=l["SCORE"], cutoffs=cutoffs)
+        l["CONFIDENCE_SCORE"] = confidence_score(l, l["CONFIDENCE"], score=l["SCORE"])
 
     leads.sort(key=lambda x: x["SCORE"], reverse=True)
     if limit is not None:

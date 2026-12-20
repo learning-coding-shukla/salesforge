@@ -1,7 +1,7 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --fetch-retries=10 --fetch-timeout=120000
 COPY . .
 # Vite reads VITE_* at build time (.env is excluded by .dockerignore)
 ARG VITE_GOOGLE_CLIENT_ID

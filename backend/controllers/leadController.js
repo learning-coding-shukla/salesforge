@@ -2,6 +2,7 @@ const { prisma } = require("../config/postgres");
 const { dispatchNotification } = require("../services/notificationService");
 const { updateLeadScore } = require("../services/leadScoringService");
 const { recordActivity, diffLead, summarizeChanges } = require("../services/leadActivityService");
+const { trigger: triggerWorkflows } = require("./workflowController");
 const asyncHandler = require("../utils/asyncHandler");
 const response = require("../utils/response");
 const { AppError } = require("../middleware/errorHandler");
@@ -155,7 +156,30 @@ const createLead = asyncHandler(async (req, res) => {
     entityId: lead.id,
   }).catch(console.error);
 
-  await publish({ orgId: req.orgId, event: "LEAD_CREATED", payload: { leadId: lead.id, name: lead.name } });
+ try {
+  await triggerWorkflows({
+    orgId: req.orgId,
+    userId: req.user.id,
+    trigger: "LEAD_CREATED",
+    entityType: "LEAD",
+    entityId: lead.id,
+    payload: {
+      leadId: lead.id,
+      name: lead.name,
+    },
+  });
+} catch (error) {
+  console.error("[leadController] Workflow trigger failed:", error.message);
+}
+
+await publish({
+  orgId: req.orgId,
+  event: "LEAD_CREATED",
+  payload: {
+    leadId: lead.id,
+    name: lead.name,
+  },
+});
   return response.created(res, updated);
 });
 
@@ -511,32 +535,19 @@ const deleteLead = asyncHandler(async (req, res) => {
 });
 
 const bulkUpdate = asyncHandler(async (req, res) => {
-  const { ids, status, assignedToId, tagId, removeTagId } = req.body;
+  const { ids, status, assignedToId, tagId } = req.body;
   if (!Array.isArray(ids) || !ids.length) throw new AppError("ids must be a non-empty array.", 400);
-  const numericIds = ids.map(Number).filter((id) => Number.isInteger(id) && id > 0);
-  const orgLeads = await prisma.lead.findMany({
-    where: { id: { in: numericIds }, orgId: req.orgId },
-    select: { id: true },
-  });
-  const scopedIds = orgLeads.map((l) => l.id);
   const data = {};
   if (status) data.status = status;
   if (assignedToId !== undefined) data.assignedToId = assignedToId ? Number(assignedToId) : null;
-  const result = Object.keys(data).length
-    ? await prisma.lead.updateMany({
-        where: { id: { in: scopedIds }, orgId: req.orgId },
-        data,
-      })
-    : { count: scopedIds.length };
-  if (tagId && scopedIds.length) {
+  const result = await prisma.lead.updateMany({
+    where: { id: { in: ids.map(Number) }, orgId: req.orgId },
+    data,
+  });
+  if (tagId) {
     await prisma.leadTag.createMany({
-      data: scopedIds.map((id) => ({ leadId: id, tagId: Number(tagId) })),
+      data: ids.map((id) => ({ leadId: Number(id), tagId: Number(tagId) })),
       skipDuplicates: true,
-    });
-  }
-  if (removeTagId && scopedIds.length) {
-    await prisma.leadTag.deleteMany({
-      where: { leadId: { in: scopedIds }, tagId: Number(removeTagId) },
     });
   }
 

@@ -13,23 +13,25 @@ import {
   UptoEmptyState,
   UptoCard,
 } from "@/components/UI/UptoHooks";
-import { ShieldBan, Plus, Trash2, Search, AlertTriangle, X, MailWarning, MailX, Ban, ShieldAlert } from "lucide-react";
+import {
+  ShieldBan,
+  Plus,
+  Trash2,
+  Search,
+  AlertTriangle,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const REASON_META = {
   UNSUBSCRIBED: { label: "Unsubscribed", tone: "warning" },
   BOUNCED: { label: "Bounced", tone: "danger" },
   MANUAL_DNC: { label: "Do Not Contact", tone: "danger" },
-  COMPLAINT: { label: "Complaint", tone: "danger" },
+  COMPLAINT: {
+    label: "Complaint",
+    tone: "danger",
+  },
 };
-
-const EMPTY_COUNTS = { BOUNCED: 0, UNSUBSCRIBED: 0, MANUAL_DNC: 0, COMPLAINT: 0 };
-const CATEGORY_CARDS = [
-  { key: "BOUNCED", label: "Bounced", subtitle: "Hard bounce on delivery", icon: MailWarning },
-  { key: "UNSUBSCRIBED", label: "Unsubscribed", subtitle: "Clicked unsubscribe link", icon: MailX },
-  { key: "MANUAL_DNC", label: "Do Not Contact", subtitle: "Manually marked DNC", icon: Ban },
-  { key: "COMPLAINT", label: "Complaints", subtitle: "Users reported email as spam", icon: ShieldAlert },
-];
 
 const SuppressionList = () => {
   const { user } = useAuth();
@@ -40,7 +42,7 @@ const SuppressionList = () => {
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
-  const [summary, setSummary] = useState({ total: 0, complaintCount: 0, counts: { ...EMPTY_COUNTS }, recentComplaints: [] });
+  const [complaintCount, setComplaintCount] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("");
@@ -67,23 +69,18 @@ const SuppressionList = () => {
         if (keyword.trim()) params.search = keyword.trim();
         if (reason) params.reason = reason;
 
-        const [res, statsRes] = await Promise.all([
+        const [res, complaintRes] = await Promise.all([
           suppressionService.list(params),
-          suppressionService.stats().catch((statsError) => {
-            console.error("Suppression stats request failed:", statsError);
-            return null;
+          suppressionService.list({
+            page: 1,
+            limit: 1,
+            reason: "COMPLAINT",
           }),
         ]);
+
         setItems(res.items || []);
         setTotal(res.total || 0);
-        if (statsRes?.counts) {
-          setSummary({
-            total: statsRes.total ?? res.total ?? 0,
-            complaintCount: statsRes.complaintCount ?? statsRes.counts.COMPLAINT ?? 0,
-            counts: { ...EMPTY_COUNTS, ...statsRes.counts },
-            recentComplaints: Array.isArray(statsRes.recentComplaints) ? statsRes.recentComplaints : [],
-          });
-        }
+        setComplaintCount(complaintRes.total || 0);
         setError(null);
       } catch (err) {
         setError(err?.message || "Failed to load suppression list.");
@@ -91,7 +88,7 @@ const SuppressionList = () => {
         setLoading(false);
       }
     },
-    [page, search, reasonFilter]
+    [page, search, reasonFilter],
   );
 
   useEffect(() => {
@@ -153,7 +150,7 @@ const SuppressionList = () => {
     <UptoPage>
       <UptoHero
         title="Suppression List"
-        subtitle={`${summary.total || total} suppressed emails (${summary.complaintCount} spam complaints) — never contacted by campaigns, sequences, or workflows.`}
+        subtitle={`${total} suppressed email${total === 1 ? "" : "s"} — ${complaintCount} complaint${complaintCount === 1 ? "" : "s"} recorded.`}
         darkMode={darkMode}
         actions={
           <UptoButton onClick={() => setShowAddForm((prev) => !prev)}>
@@ -163,60 +160,12 @@ const SuppressionList = () => {
         }
       />
 
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {CATEGORY_CARDS.map((cat) => {
-          const Icon = cat.icon;
-          const selected = reasonFilter === cat.key;
-          return (
-            <button key={cat.key} type="button" onClick={() => setReasonFilter((prev) => prev === cat.key ? "" : cat.key)}
-              className={`rounded-2xl border p-4 text-left transition ${darkMode ? "border-slate-800 bg-slate-900 hover:border-slate-700" : "border-slate-200 bg-white hover:border-slate-300"} ${selected ? "border-teal-500 ring-2 ring-teal-500/20" : ""}`}>
-              <div className="flex items-center justify-between"><span className={`text-xs font-semibold uppercase tracking-wide ${s.subtext}`}>{cat.label}</span><Icon className={`h-4 w-4 ${cat.key === "COMPLAINT" ? "text-red-500" : "text-amber-500"}`} /></div>
-              <div className={`mt-2 text-2xl font-bold ${cat.key === "COMPLAINT" ? "text-red-500" : s.heading}`}>{summary.counts[cat.key] || 0}</div>
-              <p className={`mt-0.5 text-xs ${s.muted}`}>{cat.subtitle}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      {summary.recentComplaints?.length > 0 && (!reasonFilter || reasonFilter === "COMPLAINT") && (
-        <UptoCard className="mb-5">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-red-500" />
-              <h3 className={`text-sm font-semibold ${s.heading}`}>
-                Reported Complaint Issues ({summary.recentComplaints.length})
-              </h3>
-            </div>
-            <span className={`text-xs ${s.muted}`}>Submitted via email complaint form</span>
-          </div>
-          <div className="divide-y divide-slate-200/70 dark:divide-slate-800">
-            {summary.recentComplaints.slice(0, 5).map((item) => (
-              <div key={item.id} className="flex flex-col gap-1 py-2.5 text-xs sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`font-semibold ${s.heading}`}>{item.email}</span>
-                    <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-600 dark:text-red-400">
-                      {item.category}
-                    </span>
-                  </div>
-                  {item.details ? (
-                    <p className={`mt-1 whitespace-pre-wrap ${s.body}`}>{item.details}</p>
-                  ) : (
-                    <p className={`mt-1 italic ${s.muted}`}>No additional message provided.</p>
-                  )}
-                </div>
-                <span className={`shrink-0 text-[11px] ${s.muted}`}>
-                  {new Date(item.createdAt).toLocaleString()}
-                </span>
-              </div>
-            ))}
-          </div>
-        </UptoCard>
-      )}
-
       {showAddForm && (
         <UptoCard className="mb-4">
-          <form onSubmit={handleManualAdd} className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+          <form
+            onSubmit={handleManualAdd}
+            className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end"
+          >
             <div className="md:col-span-6">
               <UptoInput
                 label="Email address"
@@ -228,7 +177,9 @@ const SuppressionList = () => {
               />
             </div>
             <div className="md:col-span-3">
-              <label className={`mb-1 block text-xs font-medium ${s.subtext}`}>Reason</label>
+              <label className={`mb-1 block text-xs font-medium ${s.subtext}`}>
+                Reason
+              </label>
               <select
                 value={newReason}
                 onChange={(e) => setNewReason(e.target.value)}
@@ -238,14 +189,19 @@ const SuppressionList = () => {
                     : "border-slate-200 bg-white text-slate-900"
                 }`}
               >
-                <option value="MANUAL_DNC">Do Not Contact (Manual)</option>
+                <option value="">All reasons</option>
                 <option value="UNSUBSCRIBED">Unsubscribed</option>
                 <option value="BOUNCED">Bounced</option>
-                <option value="COMPLAINT">Complaint (Spam)</option>
+                <option value="MANUAL_DNC">Do Not Contact</option>
+                <option value="COMPLAINT">Complaint</option>
               </select>
             </div>
             <div className="flex gap-2 md:col-span-3">
-              <UptoButton type="submit" disabled={submitting} className="w-full justify-center">
+              <UptoButton
+                type="submit"
+                disabled={submitting}
+                className="w-full justify-center"
+              >
                 {submitting ? "Adding..." : "Suppress Email"}
               </UptoButton>
             </div>
@@ -301,24 +257,33 @@ const SuppressionList = () => {
       {loading && items.length === 0 ? (
         <UptoSpinner />
       ) : error ? (
-        <UptoError error={error} onRetry={() => load(page, search, reasonFilter)} />
+        <UptoError
+          error={error}
+          onRetry={() => load(page, search, reasonFilter)}
+        />
       ) : (
         <UptoCard>
           {items.length === 0 ? (
             <UptoEmptyState
               icon={ShieldBan}
-              title={search || reasonFilter ? "No matching suppressed emails" : "Suppression list is empty"}
+              title={
+                search || reasonFilter
+                  ? "No matching suppressed emails"
+                  : "Suppression list is empty"
+              }
               body={
                 search || reasonFilter
                   ? "Try clearing your search or selecting a different reason filter."
-                  : "Emails that unsubscribe, hard bounce, report spam, or are marked Do Not Contact will appear here."
+                  : "Emails that unsubscribe, hard bounce, are marked Do Not Contact, or report spam will appear here."
               }
             />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className={`border-b text-xs uppercase ${s.divider} ${s.subtext}`}>
+                  <tr
+                    className={`border-b text-xs uppercase ${s.divider} ${s.subtext}`}
+                  >
                     <th className="py-3 pr-4 font-semibold">Email</th>
                     <th className="py-3 pr-4 font-semibold">Reason</th>
                     <th className="py-3 pr-4 font-semibold">Added On</th>
@@ -327,10 +292,15 @@ const SuppressionList = () => {
                 </thead>
                 <tbody className={`divide-y ${s.divider}`}>
                   {items.map((row) => {
-                    const meta = REASON_META[row.reason] || { label: row.reason, tone: "warning" };
+                    const meta = REASON_META[row.reason] || {
+                      label: row.reason,
+                      tone: "warning",
+                    };
                     return (
                       <tr key={row.id}>
-                        <td className={`py-3 pr-4 font-medium ${s.heading}`}>{row.email}</td>
+                        <td className={`py-3 pr-4 font-medium ${s.heading}`}>
+                          {row.email}
+                        </td>
                         <td className="py-3 pr-4">
                           <UptoBadge tone={meta.tone}>{meta.label}</UptoBadge>
                         </td>
@@ -347,7 +317,9 @@ const SuppressionList = () => {
                               <Trash2 className="h-4 w-4" /> Remove
                             </UptoButton>
                           ) : (
-                            <span className={`text-xs ${s.muted}`}>Admin only</span>
+                            <span className={`text-xs ${s.muted}`}>
+                              Admin only
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -399,8 +371,12 @@ const SuppressionList = () => {
                   <AlertTriangle className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold">Remove from Suppression List?</h3>
-                  <p className={`text-xs ${s.subtext}`}>This allows emails to be sent again.</p>
+                  <h3 className="text-base font-semibold">
+                    Remove from Suppression List?
+                  </h3>
+                  <p className={`text-xs ${s.subtext}`}>
+                    This allows emails to be sent again.
+                  </p>
                 </div>
               </div>
               <button
@@ -415,8 +391,8 @@ const SuppressionList = () => {
             <p className={`mt-4 text-sm ${s.body}`}>
               Are you sure you want to remove{" "}
               <strong className={s.heading}>{pendingDelete.email}</strong> (
-              {REASON_META[pendingDelete.reason]?.label || pendingDelete.reason})? Their lead
-              record will also have Do Not Contact cleared.
+              {REASON_META[pendingDelete.reason]?.label || pendingDelete.reason}
+              )? Their lead record will also have Do Not Contact cleared.
             </p>
 
             <div className="mt-6 flex justify-end gap-2">
@@ -427,7 +403,11 @@ const SuppressionList = () => {
               >
                 Cancel
               </UptoButton>
-              <UptoButton variant="danger" disabled={deleting} onClick={confirmRemove}>
+              <UptoButton
+                variant="danger"
+                disabled={deleting}
+                onClick={confirmRemove}
+              >
                 {deleting ? "Removing..." : "Confirm Remove"}
               </UptoButton>
             </div>

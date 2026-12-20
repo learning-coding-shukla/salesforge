@@ -4,13 +4,9 @@ export const leadService = {
   stats: () => unwrap(api.get("/leads/stats")),
   get: (id) => unwrap(api.get(`/leads/${id}`)),
   analyzeReply: (id, body) =>
-  unwrap(
-    api.post(
-      `/leads/${id}/replies/analyze`,
-      { body },
-      { timeout: 70000 }
-    )
-  ),
+    unwrap(
+      api.post(`/leads/${id}/replies/analyze`, { body }, { timeout: 70000 }),
+    ),
   enrich: (id) => unwrap(api.post(`/leads/${id}/enrich`)),
   create: (data) => unwrap(api.post("/leads", data)),
   update: (id, data) => unwrap(api.patch(`/leads/${id}`, data)),
@@ -18,35 +14,66 @@ export const leadService = {
   bulkUpdate: (data) => unwrap(api.post("/leads/bulk", data)),
   bulkDelete: (ids) => unwrap(api.post("/leads/bulk-delete", { ids })),
   notes: (leadId) => unwrap(api.get(`/lead-notes/${leadId}/notes`)),
-  addNote: (leadId, body) => unwrap(api.post(`/lead-notes/${leadId}/notes`, { body })),
-  updateNote: (leadId, id, body) => unwrap(api.patch(`/lead-notes/${leadId}/notes/${id}`, { body })),
-  removeNote: (leadId, id) => unwrap(api.delete(`/lead-notes/${leadId}/notes/${id}`)),
+  addNote: (leadId, body) =>
+    unwrap(api.post(`/lead-notes/${leadId}/notes`, { body })),
+  updateNote: (leadId, id, body) =>
+    unwrap(api.patch(`/lead-notes/${leadId}/notes/${id}`, { body })),
+  removeNote: (leadId, id) =>
+    unwrap(api.delete(`/lead-notes/${leadId}/notes/${id}`)),
   tasks: (leadId) => unwrap(api.get(`/lead-tasks/${leadId}/tasks`)),
-  createTask: (leadId, data) => unwrap(api.post(`/lead-tasks/${leadId}/tasks`, data)),
-  updateTask: (leadId, id, data) => unwrap(api.patch(`/lead-tasks/${leadId}/tasks/${id}`, data)),
-  removeTask: (leadId, id) => unwrap(api.delete(`/lead-tasks/${leadId}/tasks/${id}`)),
+  createTask: (leadId, data) =>
+    unwrap(api.post(`/lead-tasks/${leadId}/tasks`, data)),
+  updateTask: (leadId, id, data) =>
+    unwrap(api.patch(`/lead-tasks/${leadId}/tasks/${id}`, data)),
+  removeTask: (leadId, id) =>
+    unwrap(api.delete(`/lead-tasks/${leadId}/tasks/${id}`)),
   myTasks: (params) => unwrapList(api.get("/lead-tasks/me/tasks", { params })),
-  activity: (leadId, params) => unwrapList(api.get(`/lead-activity/${leadId}/activity`, { params })),
+  activity: (leadId, params) =>
+    unwrapList(api.get(`/lead-activity/${leadId}/activity`, { params })),
   import: (csv) => unwrap(api.post("/csv/leads/import", { csv })),
   find: (searchQuery, searchType) =>
-    unwrap(api.post("/leads/find", searchType ? { searchQuery, searchType } : { searchQuery })),
+    unwrap(
+      api.post(
+        "/leads/find",
+        searchType ? { searchQuery, searchType } : { searchQuery },
+      ),
+    ),
   ingestStart: (file) => {
     const fd = new FormData();
     fd.append("file", file);
-    return unwrap(api.post("/leads/ingest", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 }));
+    return unwrap(
+      api.post("/leads/ingest", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
+      }),
+    );
   },
   ingestStatus: (jobId) => unwrap(api.get(`/leads/ingest/${jobId}`)),
-  ingestSave: (jobId, rows) => unwrap(api.post(`/leads/ingest/${jobId}/save`, rows ? { rows } : {})),
-  candidates: (search = "") => unwrap(api.get("/leads/find/candidates", { params: search ? { search } : {} })),
-  dismissCandidates: (keys) => unwrap(api.post("/leads/find/candidates/dismiss", { keys })),
-  findSlot: () => unwrap(api.get("/leads/find/slot")),
-  getFindPreferences: () => unwrap(api.get("/leads/find/preferences")),
-  saveFindPreferences: (data) => unwrap(api.put("/leads/find/preferences", data)),
+  ingestSave: (jobId, rows) =>
+    unwrap(api.post(`/leads/ingest/${jobId}/save`, rows ? { rows } : {})),
+  candidates: (search = "") =>
+    unwrap(
+      api.get("/leads/find/candidates", { params: search ? { search } : {} }),
+    ),
+  dismissCandidates: (keys) =>
+    unwrap(api.post("/leads/find/candidates/dismiss", { keys })),
+  getSelected: () => unwrap(api.get("/leads/find/selected")),
+  addSelected: (keys) => unwrap(api.post("/leads/find/selected", { keys })),
+  removeSelected: (keys) =>
+    unwrap(api.post("/leads/find/selected/remove", { keys })),
   getFindStatus: (jobId) => unwrap(api.get(`/leads/find/${jobId}`)),
-  confirmFind: (jobId, selectedLeads) => unwrap(api.post(`/leads/find/${jobId}/confirm`, { selectedLeads })),
+  confirmFind: (jobId, selectedLeads) =>
+    unwrap(api.post(`/leads/find/${jobId}/confirm`, { selectedLeads })),
   exportUrl: (filters = {}) => {
-    const q = new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([_, v]) => v !== "" && v !== null)));
-    const token = typeof window !== "undefined" ? localStorage.getItem("salesforge.token") : null;
+    const q = new URLSearchParams(
+      Object.fromEntries(
+        Object.entries(filters).filter(([_, v]) => v !== "" && v !== null),
+      ),
+    );
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("salesforge.token")
+        : null;
     if (token) q.append("token", token);
     return `${api.defaults.baseURL}/csv/leads/export?${q.toString()}`;
   },
@@ -57,8 +84,10 @@ export const tagService = {
   create: (data) => unwrap(api.post("/tags", data)),
   update: (id, data) => unwrap(api.patch(`/tags/${id}`, data)),
   remove: (id) => unwrap(api.delete(`/tags/${id}`)),
-  attach: (leadId, tagId) => unwrap(api.post(`/tags/leads/${leadId}/attach`, { tagId })),
-  detach: (leadId, tagId) => unwrap(api.delete(`/tags/leads/${leadId}/detach/${tagId}`)),
+  attach: (leadId, tagId) =>
+    unwrap(api.post(`/tags/leads/${leadId}/attach`, { tagId })),
+  detach: (leadId, tagId) =>
+    unwrap(api.delete(`/tags/leads/${leadId}/detach/${tagId}`)),
   forLead: (leadId) => unwrap(api.get(`/tags/leads/${leadId}`)),
 };
 
@@ -80,7 +109,8 @@ export const billingService = {
   subscription: () => unwrap(api.get("/billing/subscription")),
   createOrder: (data) => unwrap(api.post("/billing/razorpay/order", data)),
   verifyPayment: (data) => unwrap(api.post("/billing/razorpay/verify", data)),
-  recordFailedPayment: (data) => unwrap(api.post("/billing/razorpay/failed", data)),
+  recordFailedPayment: (data) =>
+    unwrap(api.post("/billing/razorpay/failed", data)),
   cancel: () => unwrap(api.post("/billing/cancel")),
   payments: (params) => unwrapList(api.get("/billing/payments", { params })),
   clearPayments: () => unwrap(api.delete("/billing/payments")),
@@ -101,7 +131,8 @@ export const webhookService = {
   remove: (id) => unwrap(api.delete(`/webhooks/${id}`)),
   test: (id) => unwrap(api.post(`/webhooks/${id}/test`)),
   rotateSecret: (id) => unwrap(api.post(`/webhooks/${id}/rotate-secret`)),
-  deliveries: (params) => unwrapList(api.get("/webhooks/deliveries", { params })),
+  deliveries: (params) =>
+    unwrapList(api.get("/webhooks/deliveries", { params })),
 };
 
 export const savedSearchService = {
@@ -114,9 +145,10 @@ export const savedSearchService = {
 export const analyticsService = {
   global: () => unwrap(api.get("/analytics/global")),
   me: () => unwrap(api.get("/analytics/me")),
-  insights: (params) => unwrap(api.get("/analytics/insights", { params })),
+  insights: () => unwrap(api.get("/analytics/insights")),
   funnel: () => unwrap(api.get("/analytics/funnel")),
-  timeseries: (days) => unwrap(api.get("/analytics/timeseries", { params: { days } })),
+  timeseries: (days) =>
+    unwrap(api.get("/analytics/timeseries", { params: { days } })),
 };
 
 export const usageService = {
@@ -135,7 +167,9 @@ export const notificationService = {
   remove: (id) => unwrap(api.delete(`/notifications/${id}`)),
   removeAll: () => unwrap(api.delete("/notifications")),
   unreadCount: async () => {
-    const data = await unwrap(api.get("/notifications", { params: { limit: 1 } }));
+    const data = await unwrap(
+      api.get("/notifications", { params: { limit: 1 } }),
+    );
     return data?.summary?.unreadCount || 0;
   },
 };
@@ -156,20 +190,24 @@ export const twoFactorService = {
   setup: () => unwrap(api.post("/2fa/setup")),
   verify: (code) => unwrap(api.post("/2fa/verify", { code })),
   disable: (code) => unwrap(api.post("/2fa/disable", { code })),
-  regenerateBackupCodes: (code) => unwrap(api.post("/2fa/backup-codes/regenerate", { code })),
+  regenerateBackupCodes: (code) =>
+    unwrap(api.post("/2fa/backup-codes/regenerate", { code })),
 };
 
 export const integrationService = {
   list: () => unwrap(api.get("/integrations")),
   status: () => unwrap(api.get("/integrations/status")),
-  import: (provider, items) => unwrap(api.post("/integrations/import", { provider, items })),
+  import: (provider, items) =>
+    unwrap(api.post("/integrations/import", { provider, items })),
 };
 
 export const searchService = {
   email: (email) => unwrap(api.post("/email-search", { email })),
-  emailHistory: (params) => unwrapList(api.get("/email-search/history", { params })),
+  emailHistory: (params) =>
+    unwrapList(api.get("/email-search/history", { params })),
   domain: (domain) => unwrap(api.post("/domain-search", { domain })),
-  domainHistory: (params) => unwrapList(api.get("/domain-search/history", { params })),
+  domainHistory: (params) =>
+    unwrapList(api.get("/domain-search/history", { params })),
   social: (url) => unwrap(api.post("/social-search", { url })),
   socialHistory: () => unwrap(api.get("/social-search/history")),
 };
@@ -209,7 +247,8 @@ export const dealService = {
   createStage: (data) => unwrap(api.post("/deals/stages", data)),
   updateStage: (id, data) => unwrap(api.patch(`/deals/stages/${id}`, data)),
   deleteStage: (id) => unwrap(api.delete(`/deals/stages/${id}`)),
-  reorderStages: (order) => unwrap(api.patch("/deals/stages/reorder", { order })),
+  reorderStages: (order) =>
+    unwrap(api.patch("/deals/stages/reorder", { order })),
 };
 
 export const activityService = {
@@ -219,7 +258,8 @@ export const activityService = {
   overdue: () => unwrap(api.get("/activities/overdue")),
   create: (data) => unwrap(api.post("/activities", data)),
   update: (id, data) => unwrap(api.patch(`/activities/${id}`, data)),
-  complete: (id, outcome) => unwrap(api.post(`/activities/${id}/complete`, { outcome })),
+  complete: (id, outcome) =>
+    unwrap(api.post(`/activities/${id}/complete`, { outcome })),
   remove: (id) => unwrap(api.delete(`/activities/${id}`)),
 };
 
@@ -237,7 +277,8 @@ export const templateService = {
   create: (data) => unwrap(api.post("/templates", data)),
   update: (id, data) => unwrap(api.patch(`/templates/${id}`, data)),
   remove: (id) => unwrap(api.delete(`/templates/${id}`)),
-  use: (id, variables) => unwrap(api.post(`/templates/${id}/use`, { variables })),
+  use: (id, variables) =>
+    unwrap(api.post(`/templates/${id}/use`, { variables })),
 };
 
 export const sequenceService = {
@@ -277,13 +318,15 @@ export const commentService = {
 
 export const notificationPrefService = {
   list: () => unwrap(api.get("/notification-preferences")),
-  update: (preferences) => unwrap(api.put("/notification-preferences", { preferences })),
+  update: (preferences) =>
+    unwrap(api.put("/notification-preferences", { preferences })),
 };
 
 export const integrationMarketplaceService = {
   list: () => unwrap(api.get("/integrations-marketplace")),
   catalog: () => unwrap(api.get("/integrations-marketplace/catalog")),
-  install: (data) => unwrap(api.post("/integrations-marketplace/install", data)),
+  install: (data) =>
+    unwrap(api.post("/integrations-marketplace/install", data)),
   sync: (id) => unwrap(api.post(`/integrations-marketplace/${id}/sync`)),
   uninstall: (id) => unwrap(api.delete(`/integrations-marketplace/${id}`)),
 };
@@ -321,7 +364,10 @@ export const gdprService = {
     const token = tokenStore.get();
     return `${api.defaults.baseURL}/gdpr/export${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   },
-  deleteAccount: (password) => unwrap(api.post("/auth/delete-account", { password, confirmation: "DELETE" })),
+  deleteAccount: (password) =>
+    unwrap(
+      api.post("/auth/delete-account", { password, confirmation: "DELETE" }),
+    ),
 };
 
 export const productService = {
@@ -338,7 +384,8 @@ export const priceBookService = {
   get: (id) => unwrap(api.get(`/price-books/${id}`)),
   create: (data) => unwrap(api.post("/price-books", data)),
   addEntry: (id, data) => unwrap(api.post(`/price-books/${id}/entries`, data)),
-  removeEntry: (id, productId) => unwrap(api.delete(`/price-books/${id}/entries/${productId}`)),
+  removeEntry: (id, productId) =>
+    unwrap(api.delete(`/price-books/${id}/entries/${productId}`)),
   remove: (id) => unwrap(api.delete(`/price-books/${id}`)),
 };
 
@@ -347,7 +394,8 @@ export const quoteService = {
   get: (id) => unwrap(api.get(`/quotes/${id}`)),
   create: (data) => unwrap(api.post("/quotes", data)),
   update: (id, data) => unwrap(api.patch(`/quotes/${id}`, data)),
-  updateStatus: (id, status, metadata) => unwrap(api.patch(`/quotes/${id}/status`, { status, metadata })),
+  updateStatus: (id, status, metadata) =>
+    unwrap(api.patch(`/quotes/${id}/status`, { status, metadata })),
   remove: (id) => unwrap(api.delete(`/quotes/${id}`)),
   metrics: () => unwrap(api.get("/quotes/metrics")),
 };
@@ -355,7 +403,8 @@ export const quoteService = {
 export const playbookService = {
   list: (params) => unwrap(api.get("/playbooks", { params })),
   templates: () => unwrap(api.get("/playbooks/templates")),
-  installTemplate: (name) => unwrap(api.post("/playbooks/install-template", { name })),
+  installTemplate: (name) =>
+    unwrap(api.post("/playbooks/install-template", { name })),
   get: (id) => unwrap(api.get(`/playbooks/${id}`)),
   create: (data) => unwrap(api.post("/playbooks", data)),
   update: (id, data) => unwrap(api.patch(`/playbooks/${id}`, data)),
@@ -408,7 +457,8 @@ export const commissionService = {
   list: (params) => unwrap(api.get("/commissions", { params })),
   get: (userId, id) => unwrap(api.get(`/commissions/${userId}/${id}`)),
   create: (data) => unwrap(api.post("/commissions", data)),
-  update: (userId, id, data) => unwrap(api.patch(`/commissions/${userId}/${id}`, data)),
+  update: (userId, id, data) =>
+    unwrap(api.patch(`/commissions/${userId}/${id}`, data)),
   remove: (userId, id) => unwrap(api.delete(`/commissions/${userId}/${id}`)),
   metrics: () => unwrap(api.get("/commissions/metrics")),
 };
@@ -425,8 +475,14 @@ export const callService = {
 export const documentService = {
   list: (params) => unwrapList(api.get("/documents", { params })),
   get: (id) => unwrap(api.get(`/documents/${id}`)),
-  upload: (formData) => unwrap(api.post("/documents", formData, { headers: { "Content-Type": "multipart/form-data" } })),
-  download: (id) => api.get(`/documents/${id}/download`, { responseType: "blob" }),
+  upload: (formData) =>
+    unwrap(
+      api.post("/documents", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      }),
+    ),
+  download: (id) =>
+    api.get(`/documents/${id}/download`, { responseType: "blob" }),
   update: (id, data) => unwrap(api.patch(`/documents/${id}`, data)),
   remove: (id) => unwrap(api.delete(`/documents/${id}`)),
   metrics: () => unwrap(api.get("/documents/metrics")),
@@ -461,20 +517,10 @@ export const ticketService = {
   metrics: () => unwrap(api.get("/tickets/metrics")),
 };
 
-export const inboxService = {
-  list: (params) => unwrap(api.get("/inbox", { params })),
-  get: (id) => unwrap(api.get(`/inbox/${id}`)),
-  sync: () => unwrap(api.post("/inbox/sync", {}, { timeout: 60000 })),
-  summary: () => unwrap(api.get("/inbox", { params: { limit: 1 } })),
-  markRead: (id, read = true) => unwrap(api.post(`/inbox/${id}/read`, { read })),
-  markAllRead: () => unwrap(api.post("/inbox/read-all", {})),
-  setLabel: (id, label) => unwrap(api.patch(`/inbox/${id}/label`, { label })),
-  reply: (id, body, subject) => unwrap(api.post(`/inbox/${id}/reply`, { body, subject }, { timeout: 60000 })),
-};
-
 export const campaignService = {
   list: (params) => unwrapList(api.get("/campaigns", { params })),
-  previewAudience: (audience) => unwrap(api.post("/campaigns/audience-preview", { audience })),
+  previewAudience: (audience) =>
+    unwrap(api.post("/campaigns/audience-preview", { audience })),
   previewCopy: (data) => unwrap(api.post("/campaigns/copy-preview", data)),
   get: (id) => unwrap(api.get(`/campaigns/${id}`)),
   create: (data) => unwrap(api.post("/campaigns", data)),
@@ -485,7 +531,8 @@ export const campaignService = {
   resume: (id) => unwrap(api.post(`/campaigns/${id}/resume`)),
   stop: (id) => unwrap(api.post(`/campaigns/${id}/stop`)),
   metrics: () => unwrap(api.get("/campaigns/metrics")),
-  generateEmail: (data) => unwrap(api.post("/ai/generate-campaign-email", data)),
+  generateEmail: (data) =>
+    unwrap(api.post("/ai/generate-campaign-email", data)),
   optimization: () => unwrap(api.get("/campaigns/optimization")),
   getLeads: (id) => unwrap(api.get(`/campaigns/${id}/leads`)),
 };
@@ -531,21 +578,25 @@ export const pushService = {
 export const suppressionService = {
   validateToken: (token) =>
     unwrap(api.get("/suppressions/public/unsubscribe", { params: { token } })),
+
   confirmUnsubscribe: (token) =>
     unwrap(api.post("/suppressions/public/unsubscribe", { token })),
-  validateComplaintToken: (token) =>
+
+  validateComplaint: (token) =>
     unwrap(api.get("/suppressions/public/complaint", { params: { token } })),
-  confirmComplaint: (token, payload = {}) =>
-    unwrap(api.post("/suppressions/public/complaint", { token, ...payload })),
-  stats: () => unwrap(api.get("/suppressions/stats")),
+
+  reportComplaint: (token) =>
+    unwrap(api.post("/suppressions/public/complaint", { token })),
+
   list: (params) => unwrapList(api.get("/suppressions", { params })),
   add: (data) => unwrap(api.post("/suppressions", data)),
   remove: (id) => unwrap(api.delete(`/suppressions/${id}`)),
+
   toggleLeadDnc: (leadId, doNotContact) =>
     unwrap(
       api.patch(
         `/suppressions/lead/${leadId}/dnc`,
-        typeof doNotContact === "boolean" ? { doNotContact } : {}
-      )
+        typeof doNotContact === "boolean" ? { doNotContact } : {},
+      ),
     ),
 };

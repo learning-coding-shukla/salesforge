@@ -7,7 +7,6 @@ datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
-
 }
 
 model User {
@@ -38,7 +37,6 @@ model User {
   twoFactorSecret           String?
   twoFactorBackupCodes      String?
   customFields              Json?                    @default("{}")
-  findLeadsPreferences      Json?
   avatar                    String?
   googleId                  String?                  @unique
   provider                  String?
@@ -142,34 +140,39 @@ model Organization {
   sequenceEnrollments     SequenceEnrollment[]
   suppressions            Suppression[]
 
-  @@map("organizations")
   findLeadCandidates      FindLeadCandidate[]
+    @@map("organizations")
 }
 
 model OrgMembership {
-  id       Int          @id @default(autoincrement())
-  userId   Int
-  orgId    Int
-  role     OrgRole      @default(MEMBER)
-  joinedAt DateTime     @default(now())
-  org      Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  orgId      Int
+  employeeId String?
+  role       OrgRole  @default(MEMBER)
+  joinedAt   DateTime @default(now())
+
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, orgId])
+  @@unique([orgId, employeeId])
   @@index([orgId])
   @@map("org_memberships")
 }
 
 model TeamInvite {
-  id          Int          @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
   orgId       Int
   email       String
-  role        OrgRole      @default(MEMBER)
-  token       String       @unique
+  employeeId  String?
+  role        OrgRole  @default(MEMBER)
+  token       String   @unique
   invitedById Int
   expiresAt   DateTime
   acceptedAt  DateTime?
-  createdAt   DateTime     @default(now())
+  createdAt   DateTime @default(now())
+
   invitedBy   User         @relation("InviteSender", fields: [invitedById], references: [id])
   org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
 
@@ -1497,6 +1500,7 @@ model FindLeadCandidate {
   isNew      Boolean      @default(false)
   addedToCrm Boolean      @default(false)
   dismissed  Boolean      @default(false)
+  selected Boolean @default(false)
   data       Json
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
@@ -1504,6 +1508,7 @@ model FindLeadCandidate {
 
   @@unique([orgId, emailKey])
   @@index([orgId, addedToCrm, score])
+  @@index([orgId, selected])
   @@map("find_lead_candidates")
 }
 

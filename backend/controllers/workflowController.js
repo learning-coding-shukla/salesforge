@@ -105,30 +105,69 @@ const executeActions = async (actions, context) => {
           },
         });
         log.push({ action: action.type, status: "ok" });
-      } else if (action.type === "SEND_EMAIL" && action.to) {
-        const { getSuppression, appendUnsubscribeFooter } = require("../services/suppressionService");
-        const logger = require("../utils/logger");
-        const suppression = await getSuppression(context.orgId, action.to);
-        if (suppression) {
-          logger.info("workflow.email.suppressed_skip", {
-            orgId: context.orgId,
-            email: action.to,
-            reason: suppression.reason,
-            workflowName: context.workflowName,
-          });
-          log.push({ action: action.type, status: "skipped", reason: `suppressed:${suppression.reason}` });
-        } else {
-          const { sendEmail } = require("../utils/sendEmail");
-          const html = appendUnsubscribeFooter(action.body || "", {
-            orgId: context.orgId,
-            email: action.to,
-            leadId: context.leadId || null,
-          });
-          await sendEmail({ to: action.to, subject: action.subject || "Workflow email", html });
-          log.push({ action: action.type, status: "ok" });
-        }
-      } else {
-        log.push({ action: action.type, status: "skipped", reason: "missing context" });
+      } else if (action.type === "SEND_EMAIL") {
+  const { getSuppression, appendUnsubscribeFooter } = require("../services/suppressionService");
+  const logger = require("../utils/logger");
+
+  // Use a fixed recipient if provided; otherwise use the triggering lead's email.
+  let recipient = action.to;
+  recipient = recipient?.trim().toLowerCase();
+
+  if (!recipient && context.leadId) {
+    const lead = await prisma.lead.findFirst({
+      where: {
+        id: context.leadId,
+        orgId: context.orgId,
+      },
+      select: {
+        email: true,
+      },
+    });
+
+    recipient = lead?.email;
+  }
+
+  if (!recipient) {
+    log.push({
+      action: action.type,
+      status: "skipped",
+      reason: "recipient email not found",
+    });
+    continue;
+  }
+
+  const suppression = await getSuppression(context.orgId, recipient);
+
+  if (suppression) {
+    logger.info("workflow.email.suppressed_skip", {
+      orgId: context.orgId,
+      email: recipient,
+      reason: suppression.reason,
+      workflowName: context.workflowName,
+    });
+
+    log.push({
+      action: action.type,
+      status: "skipped",
+      reason: `suppressed:${suppression.reason}`,
+    });
+  } else {
+    const { sendEmail } = require("../utils/sendEmail");
+
+    const html = appendUnsubscribeFooter(action.body || "", {
+      orgId: context.orgId,
+      email: recipient,
+      leadId: context.leadId || null,
+    });
+
+    await sendEmail({
+      to: recipient,
+      subject: action.subject || "Workflow email",
+      html,
+    });
+
+    log.push({ action: action.type, status: "ok" });
+  }
       }
     } catch (e) {
       log.push({ action: action.type, status: "error", error: e.message });
@@ -141,7 +180,7 @@ const trigger = async ({ orgId, userId, trigger, entityType, entityId, payload =
   const workflows = await prisma.workflow.findMany({ where: { orgId, trigger, active: true } });
   for (const wf of workflows) {
     const run = await prisma.workflowRun.create({
-      data: { workflowId: wf.id, trigger, entityType, entityId, status: "running" },
+      data: { workflowId: wf.id, trigger, entityType, entityId, status: "running",log : [],},
     });
     try {
       const log = await executeActions(wf.actions, { orgId, userId, leadId: entityType === "LEAD" ? entityId : null, workflowName: wf.name });

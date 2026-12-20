@@ -35,22 +35,31 @@ import {
   Globe,
   FileSpreadsheet,
   Check,
-  Send,
   Ban,
 } from "lucide-react";
 import { toast } from "sonner";
 import { pageCache } from "@/utils/pageCache";
 import UploadScraperPanel from "@/components/leads/UploadScraperPanel";
-import LeadPreferencesPanel from "@/components/leads/LeadPreferencesPanel";
 import { useAuth } from "@/context/AuthContext";
 
 // Glass checkbox for the Find Leads table: frosted when empty, glowing teal tick when selected.
 function GlassCheck({ checked, onChange, label }) {
   return (
-    <label className="relative inline-flex h-5 w-5 cursor-pointer items-center justify-center" aria-label={label}>
-      <input type="checkbox" checked={checked} onChange={onChange} className="peer sr-only" />
+    <label
+      className="relative inline-flex h-5 w-5 cursor-pointer items-center justify-center"
+      aria-label={label}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        className="peer sr-only"
+      />
       <span className="absolute inset-0 rounded-md border border-slate-400/40 bg-white/50 shadow-inner backdrop-blur-md transition-all duration-200 peer-checked:border-teal-300/70 peer-checked:bg-gradient-to-br peer-checked:from-teal-400 peer-checked:to-emerald-500 peer-checked:shadow-[0_0_14px_rgba(20,184,166,0.65)] peer-focus-visible:ring-2 peer-focus-visible:ring-teal-400 dark:border-white/25 dark:bg-white/10" />
-      <Check className="pointer-events-none relative h-3.5 w-3.5 scale-0 text-white transition-transform duration-200 peer-checked:scale-100" strokeWidth={3} />
+      <Check
+        className="pointer-events-none relative h-3.5 w-3.5 scale-0 text-white transition-transform duration-200 peer-checked:scale-100"
+        strokeWidth={3}
+      />
     </label>
   );
 }
@@ -58,11 +67,15 @@ function GlassCheck({ checked, onChange, label }) {
 // Where a lead came from, for the Source badge in Your Leads. Uses the "Source: X" tag that Find Leads and
 // Upload CSV / Excel add; older leads fall back to the lead's source field.
 const ORIGIN_STYLE = {
-  excel: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800",
-  linkedin: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
-  apollo: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+  excel:
+    "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800",
+  linkedin:
+    "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800",
+  apollo:
+    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
   web: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800",
-  other: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
+  other:
+    "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
 };
 // "All Sources" filter: the same groups as the Source badge in the list.
 const ORIGIN_FILTERS = [
@@ -75,22 +88,37 @@ const ORIGIN_FILTERS = [
   { value: "origin:manual", label: "Manual" },
 ];
 const originOf = (lead) => {
-  const tag = (lead.tags || []).map((t) => t.tag?.name || t.name || "").find((n) => /^Source:/i.test(n));
+  const tag = (lead.tags || [])
+    .map((t) => t.tag?.name || t.name || "")
+    .find((n) => /^Source:/i.test(n));
   const raw = (tag ? tag.replace(/^Source:\s*/i, "") : "").toLowerCase();
   const src = String(lead.source || "").toLowerCase();
-  if (raw.includes("upload") || src === "import") return { label: "Excel / CSV", kind: "excel", scraped: false };
-  if (raw.includes("linkedin")) return { label: "LinkedIn scraper", kind: "linkedin", scraped: true };
-  if (raw.includes("apollo")) return { label: raw.includes("manual") ? "Apollo (manual)" : "Apollo", kind: "apollo", scraped: true };
-  if (raw.includes("website")) return { label: "Company website", kind: "web", scraped: true };
-  if (raw.includes("openstreetmap")) return { label: "OpenStreetMap", kind: "web", scraped: true };
-  if (raw) return { label: tag.replace(/^Source:\s*/i, ""), kind: "other", scraped: true };
-  if (src === "database_search") return { label: "Find Leads", kind: "web", scraped: true };
+  if (raw.includes("upload") || src === "import")
+    return { label: "Excel / CSV", kind: "excel", scraped: false };
+  if (raw.includes("linkedin"))
+    return { label: "LinkedIn scraper", kind: "linkedin", scraped: true };
+  if (raw.includes("apollo"))
+    return {
+      label: raw.includes("manual") ? "Apollo (manual)" : "Apollo",
+      kind: "apollo",
+      scraped: true,
+    };
+  if (raw.includes("website"))
+    return { label: "Company website", kind: "web", scraped: true };
+  if (raw.includes("openstreetmap"))
+    return { label: "OpenStreetMap", kind: "web", scraped: true };
+  if (raw)
+    return {
+      label: tag.replace(/^Source:\s*/i, ""),
+      kind: "other",
+      scraped: true,
+    };
+  if (src === "database_search")
+    return { label: "Find Leads", kind: "web", scraped: true };
   return { label: "Manual", kind: "other", scraped: false };
 };
 
 const FIND_MAX_WAIT_MS = 120000; // never show "Searching..." for more than 2 minutes
-// "Discover new" streams its leads and may run ~3 minutes (scraper DISCOVER_TOTAL_BUDGET); the backend gives up after 6.
-const DISCOVER_MAX_WAIT_MS = 330000;
 
 const LEAD_SOURCES = [
   { value: "database_search", label: "Find Leads (auto-discovered)" },
@@ -108,98 +136,6 @@ const LEAD_SOURCES = [
   { value: "api", label: "API" },
   { value: "other", label: "Other" },
 ];
-
-const NO_PREFS_HINT = "Set the roles you want, then Discover will run automatically.";
-
-// Red "not allowed" cursor for the locked Discover button.
-const NO_CURSOR = (() => {
-  const svg =
-    "<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'>" +
-    "<circle cx='14' cy='14' r='11' fill='white' fill-opacity='0.92' stroke='#dc2626' stroke-width='3'/>" +
-    "<path d='M9.5 9.5l9 9M18.5 9.5l-9 9' stroke='#dc2626' stroke-width='3' stroke-linecap='round'/></svg>";
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 14 14, not-allowed`;
-})();
-
-const formatSlotTime = (iso, tz) =>
-  iso
-    ? new Date(iso)
-        .toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-          timeZone: tz || "Asia/Kolkata",
-        })
-        .replace(/\s+/g, " ")
-        .trim()
-    : "";
-
-const formatNextSearch = (nextSearch, tz) => {
-  if (!nextSearch || !nextSearch.role) return "";
-  const where = nextSearch.location ? ` in ${nextSearch.location}` : "";
-  const when = nextSearch.at ? ` at ${formatSlotTime(nextSearch.at, tz)}` : "";
-  return `Next search: ${nextSearch.role}${where}${when}`;
-};
-
-// Wraps the Discover button: shows a red cross cursor and clear hover card when
-// preferences are unset or the current slot has already been used.
-const SlotLockedHint = ({
-  locked,
-  missingPrefs,
-  nextTime,
-  nextSearchLabel,
-  darkMode,
-  align = "right",
-  children,
-}) => {
-  const [hover, setHover] = useState(false);
-  const showHint = locked || missingPrefs;
-  const pos = align === "center" ? "left-1/2 -translate-x-1/2" : "right-0";
-  return (
-    <span
-      className="relative inline-flex"
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
-      {children}
-      {locked && <span className="absolute inset-0 z-10" style={{ cursor: NO_CURSOR }} aria-hidden="true" />}
-      {showHint && hover && (
-        <span
-          role="tooltip"
-          className={`absolute ${pos} top-full z-50 mt-2 w-72 rounded-xl border p-4 text-left shadow-2xl ${
-            darkMode ? "border-slate-600 bg-slate-900 text-slate-100" : "border-slate-200 bg-white text-slate-800"
-          }`}
-        >
-          {missingPrefs ? (
-            <>
-              <span className="flex items-center gap-2 text-sm font-semibold text-amber-500">
-                Set your target roles first
-              </span>
-              <span className={`mt-1.5 block text-xs ${darkMode ? "text-slate-300" : "text-slate-600"}`}>
-                {NO_PREFS_HINT}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="flex items-center gap-2 text-sm font-semibold text-rose-500">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 6v6l4 2" />
-                </svg>
-                Already searched in this time slot
-              </span>
-              <span className="mt-2 block text-sm font-bold text-[#00b5ad]">
-                {nextSearchLabel || (nextTime ? `New time slot opens at ${nextTime}` : "Next slot opens soon")}
-              </span>
-              <span className={`mt-1 block text-xs ${darkMode ? "text-slate-400" : "text-slate-500"}`}>
-                New leads are searched for automatically every 30 minutes.
-              </span>
-            </>
-          )}
-        </span>
-      )}
-    </span>
-  );
-};
 
 const Leads = () => {
   const { theme } = useTheme();
@@ -234,10 +170,6 @@ const Leads = () => {
 
   const [tags, setTags] = useState([]);
   const [selected, setSelected] = useState([]);
-  const [viewMode, setViewMode] = useState("all"); // "all" | "selected"
-  const [pipelineStats, setPipelineStats] = useState({ total: 0, scraped: 0, selectedCount: 0 });
-  const selectedTag =
-    tags.find((t) => t.slug === "selected-leads" || String(t.name || "").toLowerCase() === "selected leads") || null;
   const [draft, setDraft] = useState({
     name: "",
     email: "",
@@ -259,7 +191,8 @@ const Leads = () => {
   useEffect(() => {
     if (!showFilterMenu) return undefined;
     const close = (e) => {
-      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target)) setShowFilterMenu(false);
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target))
+        setShowFilterMenu(false);
     };
     const esc = (e) => e.key === "Escape" && setShowFilterMenu(false);
     document.addEventListener("mousedown", close);
@@ -291,70 +224,16 @@ const Leads = () => {
   const [discoverStatus, setDiscoverStatus] = useState("idle"); // idle | running | done | error
   const [discoverNote, setDiscoverNote] = useState("");
   const [discoverCount, setDiscoverCount] = useState(0);
-  const [discoverPhase, setDiscoverPhase] = useState(""); // what the running discovery is doing now
   const autoDiscover = useRef(false);
   const [findSelected, setFindSelected] = useState([]);
+
+  // Dedicated Selected Leads list
+  const [savedSelectedLeads, setSavedSelectedLeads] = useState([]);
+  const [selectedLeadKeys, setSelectedLeadKeys] = useState([]);
+  const [selectedLeadsLoading, setSelectedLeadsLoading] = useState(false);
   const findFailCount = useRef(0);
   const findStartedAt = useRef(0);
   const discoverBefore = useRef(new Set());
-  // Streaming discovery reads these from inside a timer, where the state values would be stale.
-  const findResultsRef = useRef(savedFind?.leads || []);
-  const findSelectedRef = useRef([]);
-  const streamedCount = useRef(0); // how many leads of the running discovery are already on screen
-
-  // Per-user Auto Find Leads preferences + slot state (server enforced).
-  const [findPrefs, setFindPrefs] = useState(null); // null while loading, then { roles, location }
-  const [showPrefsModal, setShowPrefsModal] = useState(false);
-  const [findSlot, setFindSlot] = useState(null); // { canRun, nextSlotAt, tz, hasPreferences, nextSearch }
-  const [discoverSearch, setDiscoverSearch] = useState(null); // { role, location } for running job
-  const autoTried = useRef(false);
-
-  const refreshSlot = async () => {
-    try {
-      const s = await leadService.findSlot();
-      setFindSlot(s);
-      return s;
-    } catch {
-      return null;
-    }
-  };
-
-  const loadFindPreferences = async () => {
-    try {
-      const p = await leadService.getFindPreferences();
-      const normalized = {
-        roles: Array.isArray(p?.roles) ? p.roles : [],
-        location: typeof p?.location === "string" ? p.location : "",
-      };
-      setFindPrefs(normalized);
-      return normalized;
-    } catch {
-      return null;
-    }
-  };
-
-  // Re-check slot automatically when the next slot opens so Discover unlocks without refresh.
-  useEffect(() => {
-    if (!findSlot?.nextSlotAt) return undefined;
-    const wait = new Date(findSlot.nextSlotAt).getTime() - Date.now() + 1000;
-    const timer = setTimeout(() => {
-      refreshSlot();
-    }, Math.min(Math.max(wait, 5000), 2147483647));
-    return () => clearTimeout(timer);
-  }, [findSlot]);
-
-  const hasFindPrefs = findPrefs !== null ? findPrefs.roles.length > 0 : Boolean(findSlot?.hasPreferences);
-  const prefsMissing = (findPrefs !== null || findSlot !== null) && !hasFindPrefs;
-  const slotLocked = findSlot ? !findSlot.canRun : false;
-  const slotNextTime = findSlot ? formatSlotTime(findSlot.nextSlotAt, findSlot.tz) : "";
-  const nextSearchLabel = findSlot?.nextSearch ? formatNextSearch(findSlot.nextSearch, findSlot.tz) : "";
-
-  useEffect(() => {
-    findResultsRef.current = findResults;
-  }, [findResults]);
-  useEffect(() => {
-    findSelectedRef.current = findSelected;
-  }, [findSelected]);
 
   const limit = 20;
 
@@ -369,7 +248,8 @@ const Leads = () => {
     "group relative overflow-hidden rounded-2xl border border-white/60 bg-gradient-to-br from-white/75 to-white/45 p-4 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,0.14)] dark:border-white/10 dark:from-white/[0.07] dark:to-white/[0.02] dark:shadow-[0_10px_30px_rgba(0,0,0,0.35)]";
   const glassBtn =
     "border border-white/60 bg-white/60 text-slate-700 shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/90 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10";
-  const glassTable = "overflow-x-auto rounded-2xl border border-white/60 bg-white/40 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03]";
+  const glassTable =
+    "overflow-x-auto rounded-2xl border border-white/60 bg-white/40 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.03]";
   // Find Leads panel: deep glass with a soft light edge
   const glassPanel =
     "relative overflow-hidden rounded-3xl border border-white/60 bg-gradient-to-br from-white/80 via-white/55 to-white/30 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.18)] backdrop-blur-2xl dark:border-white/15 dark:from-white/[0.10] dark:via-white/[0.04] dark:to-white/[0.02] dark:shadow-[0_24px_70px_rgba(0,0,0,0.55)]";
@@ -383,7 +263,8 @@ const Leads = () => {
         ? "bg-teal-400/20 dark:bg-teal-400/15"
         : "bg-white/55 group-hover:bg-white/85 dark:bg-white/[0.04] dark:group-hover:bg-white/[0.10]"
     }`;
-  const barBtnBase = "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-40";
+  const barBtnBase =
+    "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-40";
   const phoneBtn = `${barBtnBase} border border-sky-300/50 bg-sky-500/10 text-sky-600 shadow-[0_6px_20px_rgba(14,165,233,0.20)] hover:bg-sky-500/20 dark:text-sky-300`;
   const deleteBtn = `${barBtnBase} border border-rose-300/50 bg-rose-500/10 text-rose-600 shadow-[0_6px_20px_rgba(244,63,94,0.18)] hover:bg-rose-500/20 dark:text-rose-300`;
   const addBtn = `${barBtnBase} border border-white/30 bg-gradient-to-br from-teal-400/90 to-emerald-500/90 text-white shadow-[0_8px_26px_rgba(20,184,166,0.45)] hover:shadow-[0_12px_32px_rgba(20,184,166,0.6)]`;
@@ -400,9 +281,7 @@ const Leads = () => {
       page: p,
       limit,
       ...Object.fromEntries(
-        Object.entries(f).filter(
-          ([_, v]) => v !== "" && v !== null
-        )
+        Object.entries(f).filter(([_, v]) => v !== "" && v !== null),
       ),
     };
     const cacheKey = `leads:${JSON.stringify(params)}`;
@@ -442,126 +321,16 @@ const Leads = () => {
     load(1, filters);
   }, []);
 
-  const refreshDashboardMeta = async (explicitTags = null) => {
-    try {
-      const [tagList, st] = await Promise.all([
-        explicitTags ? Promise.resolve(explicitTags) : tagService.list(),
-        leadService.stats().catch(() => null),
-      ]);
-      const normalizedTags = Array.isArray(tagList) ? tagList : [];
-      if (!explicitTags) setTags(normalizedTags);
-      const selTag = normalizedTags.find(
-        (t) => t.slug === "selected-leads" || String(t.name || "").toLowerCase() === "selected leads"
-      );
-      let selectedCount = 0;
-      if (selTag) {
-        const selRes = await leadService.list({ tagId: selTag.id, page: 1, limit: 1 }).catch(() => null);
-        selectedCount = selRes?.total || 0;
-      }
-      const scrapedCount =
-        (st?.bySource || []).find((x) => x.source === "database_search")?.count || 0;
-      setPipelineStats({
-        total: st?.totals?.count ?? total,
-        scraped: scrapedCount,
-        selectedCount,
-      });
-    } catch (_) {}
-  };
-
   useEffect(() => {
-    refreshDashboardMeta();
+    tagService
+      .list()
+      .then(setTags)
+      .catch(() => {});
     savedSearchService
       .list({ resource: "leads" })
       .then((r) => setSavedSearches(r || []))
       .catch(() => {});
   }, []);
-
-  const ensureSelectedTag = async () => {
-    if (selectedTag) return selectedTag;
-    const created = await tagService.create({ name: "Selected Leads", color: "#00b5ad" });
-    const tagObj = created?.tag ?? created?.data ?? created;
-    const nextTags = [...tags, tagObj];
-    setTags(nextTags);
-    return tagObj;
-  };
-
-  const switchViewMode = (mode) => {
-    setViewMode(mode);
-    setSelected([]);
-    if (mode === "selected") {
-      if (selectedTag) {
-        setFilters((p) => ({ ...p, tagId: String(selectedTag.id) }));
-      }
-    } else {
-      setFilters((p) => ({
-        ...p,
-        tagId: selectedTag && String(p.tagId) === String(selectedTag.id) ? "" : p.tagId,
-      }));
-    }
-  };
-
-  const toggleLeadRow = (id) => {
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  const toggleAllLeadRows = () => {
-    setSelected((prev) => (prev.length === items.length ? [] : items.map((l) => l.id)));
-  };
-
-  const addCheckedToSelectedList = async () => {
-    if (selected.length === 0) return;
-    try {
-      const tagObj = await ensureSelectedTag();
-      await leadService.bulkUpdate({ ids: selected, tagId: tagObj.id });
-      toast.success(`Added ${selected.length} lead${selected.length === 1 ? "" : "s"} to Selected List`);
-      setSelected([]);
-      await refreshDashboardMeta();
-      load(page, filters);
-    } catch (err) {
-      toast.error(err.message || "Could not update Selected List");
-    }
-  };
-
-  const removeCheckedFromSelectedList = async () => {
-    if (selected.length === 0 || !selectedTag) return;
-    try {
-      await leadService.bulkUpdate({ ids: selected, removeTagId: selectedTag.id });
-      toast.success(`Removed ${selected.length} lead${selected.length === 1 ? "" : "s"} from Selected List`);
-      setSelected([]);
-      await refreshDashboardMeta();
-      load(1, filters);
-    } catch (err) {
-      toast.error(err.message || "Could not remove from Selected List");
-    }
-  };
-
-  const createCampaignForSelected = async () => {
-    let targetIds = [...selected];
-    if (targetIds.length === 0) {
-      try {
-        let selTag = selectedTag;
-        if (!selTag) {
-          const freshTags = await tagService.list().catch(() => []);
-          const list = Array.isArray(freshTags) ? freshTags : freshTags?.tags || freshTags?.items || [];
-          selTag = list.find(
-            (t) => t.slug === "selected-leads" || String(t.name || "").toLowerCase() === "selected leads"
-          );
-        }
-        if (selTag) {
-          const res = await leadService.list({ tagId: selTag.id, page: 1, limit: 100 });
-          targetIds = (res.items || []).map((l) => l.id);
-        }
-      } catch (err) {
-        toast.error(err?.message || "Could not load Selected List leads");
-        return;
-      }
-    }
-    if (targetIds.length === 0) {
-      toast.info("Select at least one lead first (or add leads to your Selected List).");
-      return;
-    }
-    navigate("/campaigns", { state: { openStudio: true, selectedLeadIds: targetIds } });
-  };
 
   // Auto-apply filters when they change
   useEffect(() => {
@@ -606,52 +375,47 @@ const Leads = () => {
     }
   };
 
-  // Opening Find Leads: show saved leads, load preferences + slot, and auto-run Discover
-  // only when the user has saved target roles and their current slot is open.
-  useEffect(() => {
-    if (!showFindLeads || !isMember) {
-      autoTried.current = false;
-      return;
+  // Fetch the persistent Selected Leads list from the database.
+  const loadSelectedLeads = async () => {
+    setSelectedLeadsLoading(true);
+
+    try {
+      const res = await leadService.getSelected();
+      setSavedSelectedLeads(res.leads || []);
+    } catch (err) {
+      toast.error(err.message || "Could not load Selected Leads");
+    } finally {
+      setSelectedLeadsLoading(false);
     }
-    if (autoTried.current) return; // React StrictMode runs effects twice in dev
-    autoTried.current = true;
+  };
+
+  useEffect(() => {
+    loadSelectedLeads();
+  }, []);
+  // Opening Find Leads: show the saved leads. Only the very first time (nothing saved yet) fill the list once.
+  useEffect(() => {
+    if (!showFindLeads) return;
     (async () => {
-      const [res, , slot] = await Promise.all([
-        loadCandidates(findQuery.trim()),
-        loadFindPreferences(),
-        refreshSlot(),
-      ]);
-      if (res && !res.seeded && !findQuery.trim()) {
-        startFind(null, "*");
-        return;
-      }
-      if (res && slot?.hasPreferences && slot?.canRun) {
-        startDiscover(res.leads || []);
-      }
+      const res = await loadCandidates(findQuery.trim());
+      if (res && !res.seeded && !findQuery.trim()) startFind(null, "*");
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showFindLeads]);
-
-  // On opening the Leads page, open Find Leads so saved leads & preferences stay visible after reload.
-  useEffect(() => {
-    if (isMember) setShowFindLeads(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Polling for Find Leads
   useEffect(() => {
     let timer;
 
-    if (
-      showFindLeads &&
-      findStatus === "running" &&
-      findJobId
-    ) {
+    if (showFindLeads && findStatus === "running" && findJobId) {
       timer = setInterval(async () => {
         if (Date.now() - findStartedAt.current > FIND_MAX_WAIT_MS) {
           setFindStatus("error");
-          setFindNote("The search took too long. LinkedIn may be slow right now.");
-          toast.error("Search is taking too long. Try again, or search a company name.");
+          setFindNote(
+            "The search took too long. LinkedIn may be slow right now.",
+          );
+          toast.error(
+            "Search is taking too long. Try again, or search a company name.",
+          );
           clearInterval(timer);
           return;
         }
@@ -675,9 +439,7 @@ const Leads = () => {
 
           if (findFailCount.current >= 3) {
             setFindStatus("error");
-            toast.error(
-              "Lost connection while checking scrape status."
-            );
+            toast.error("Lost connection while checking scrape status.");
             clearInterval(timer);
           }
         }
@@ -714,141 +476,84 @@ const Leads = () => {
       toast.error(
         /internal server error|scraper|502|network/i.test(err.message || "")
           ? "Cannot reach the scraper service. Start it (uvicorn on port 8000) and press Search again."
-          : err.message
+          : err.message,
       );
     }
   };
 
-  const leadKey = (l) => findEmail(l) || String(l["JOB URL"] || l["COMPANY"] || "");
+  const leadKey = (l) =>
+    findEmail(l) || String(l["JOB URL"] || l["COMPANY"] || "");
 
   // Discover new leads from LinkedIn, other job sites and company websites (free, no Apollo)
-  const startDiscover = async (knownLeads, { bypassPrefsCheck = false } = {}) => {
-    if (!bypassPrefsCheck && !hasFindPrefs) {
-      toast.info(NO_PREFS_HINT);
-      return;
-    }
+  const startDiscover = async () => {
     try {
       setDiscoverStatus("running");
       setDiscoverNote("");
       setDiscoverCount(0);
-      setDiscoverPhase("");
-      setDiscoverSearch(null);
-      streamedCount.current = 0;
-      discoverBefore.current = new Set((Array.isArray(knownLeads) ? knownLeads : findResults).map(leadKey));
+      discoverBefore.current = new Set(findResults.map(leadKey));
       const res = await leadService.find(findQuery.trim() || "*", "discover");
       setDiscoverJobId(res.jobId);
-      if (res?.search) setDiscoverSearch(res.search);
-      refreshSlot();
     } catch (err) {
-      const msg = err?.message || "";
-      const slotUsed = /time slot/i.test(msg);
-      const needsPrefs = /set the roles you want/i.test(msg);
-      setDiscoverStatus(slotUsed || needsPrefs ? "idle" : "error");
-      refreshSlot();
-      if (needsPrefs) toast.info(NO_PREFS_HINT);
-      else if (!slotUsed) toast.error(msg || "Could not start discovery");
-    }
-  };
-
-  // Called when the user saves their target roles & location in the LeadPreferencesPanel modal.
-  const handlePreferencesSaved = async (saved) => {
-    setFindPrefs(saved);
-    setShowPrefsModal(false);
-    const slot = await refreshSlot();
-    if (saved.roles.length > 0 && slot?.canRun && discoverStatus !== "running") {
-      startDiscover(findResultsRef.current, { bypassPrefsCheck: true });
+      setDiscoverStatus("error");
+      toast.error(err.message || "Could not start discovery");
     }
   };
 
   // After the instant list is shown, start discovery once (only for the "show all" view)
   useEffect(() => {
-    if (showFindLeads && findStatus === "done" && autoDiscover.current && discoverStatus === "idle") {
+    if (
+      showFindLeads &&
+      findStatus === "done" &&
+      autoDiscover.current &&
+      discoverStatus === "idle"
+    ) {
       autoDiscover.current = false;
       startDiscover();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showFindLeads, findStatus, discoverStatus]);
 
-  // Leads the running discovery has saved so far are shown at once: new rows go on top and the ticked rows move
-  // with them (selection works by row position), so nothing the user is doing is disturbed.
-  const mergeStreamedLeads = (list) => {
-    const current = findResultsRef.current;
-    const have = new Set(current.map((l) => l.__key || leadKey(l)));
-    const fresh = (list.leads || [])
-      .filter((l) => !have.has(l.__key || leadKey(l)))
-      .map((l) => ({ ...l, __new: true }));
-    setFindInCrm(list.alreadyInCrm || 0);
-    if (fresh.length === 0) return 0;
-    const next = [...fresh, ...current];
-    findResultsRef.current = next;
-    setFindResults(next);
-    setFindSelected((sel) => sel.map((i) => i + fresh.length));
-    pageCache.set("find:candidates:", { ...list, leads: next });
-    return fresh.length;
-  };
-
-  // When discovery ends, show the whole list best-first, unless the user has ticked rows (then keep rows where they are).
-  const finishStreamedLeads = (list) => {
-    if (findSelectedRef.current.length > 0) return mergeStreamedLeads(list);
-    const before = new Set(findResultsRef.current.map((l) => l.__key || leadKey(l)));
-    const next = (list.leads || []).map((l) => ({ ...l, __new: l.__new || !before.has(l.__key || leadKey(l)) }));
-    const added = next.filter((l) => !before.has(l.__key || leadKey(l))).length;
-    findResultsRef.current = next;
-    setFindResults(next);
-    setFindInCrm(list.alreadyInCrm || 0);
-    pageCache.set("find:candidates:", { ...list, leads: next });
-    return added;
-  };
-
   useEffect(() => {
     let timer;
     if (showFindLeads && discoverStatus === "running" && discoverJobId) {
       let fails = 0;
-      let busy = false; // do not start a new check while the previous one is still running
       const startedAt = Date.now();
       timer = setInterval(async () => {
-        if (busy) return;
-        if (Date.now() - startedAt > DISCOVER_MAX_WAIT_MS) {
+        if (Date.now() - startedAt > FIND_MAX_WAIT_MS * 1.5) {
           clearInterval(timer);
           setDiscoverStatus("error");
-          setDiscoverNote("Discovery took too long; try Discover new again in a few minutes.");
+          setDiscoverNote(
+            "Discovery took too long; try Discover new again in a few minutes.",
+          );
           return;
         }
-        busy = true;
         try {
           const res = await leadService.getFindStatus(discoverJobId);
-          fails = 0;
-          if (res.progress && res.progress.phase) setDiscoverPhase(res.progress.phase);
-          if (res.status === "running") {
-            // The backend saves every lead as it is found: when the count grows, read the new ones back.
-            if ((res.found || 0) > streamedCount.current) {
-              streamedCount.current = res.found;
-              const list = await leadService.candidates("");
-              const added = mergeStreamedLeads(list);
-              if (added) setDiscoverCount((c) => c + added);
-            }
-          } else if (res.status === "done") {
+          if (res.status === "done") {
             clearInterval(timer);
+            // The backend saved what it found; read the list back from the database.
             try {
               const list = await leadService.candidates("");
-              const added = finishStreamedLeads(list);
-              if (added) setDiscoverCount((c) => c + added);
+              pageCache.set("find:candidates:", list);
+              const before = discoverBefore.current;
+              const fresh = (list.leads || []).filter(
+                (l) => !before.has(leadKey(l)),
+              );
+              setFindResults(
+                (list.leads || []).map((l) => ({
+                  ...l,
+                  __new: l.__new || !before.has(leadKey(l)),
+                })),
+              );
+              setFindInCrm(list.alreadyInCrm || 0);
+              setDiscoverCount(fresh.length);
             } catch (e) {
-              /* the leads found so far stay on screen */
+              setDiscoverCount(0);
             }
             setDiscoverNote(res.note || "");
             setDiscoverStatus("done");
           } else if (res.status === "error") {
             clearInterval(timer);
-            if (res.found > 0) {
-              // Leads saved before the failure are kept: show them.
-              try {
-                const added = mergeStreamedLeads(await leadService.candidates(""));
-                if (added) setDiscoverCount((c) => c + added);
-              } catch (e) {
-                /* ignore */
-              }
-            }
             setDiscoverNote(res.error || "Discovery failed");
             setDiscoverStatus("error");
           }
@@ -859,10 +564,8 @@ const Leads = () => {
             setDiscoverStatus("error");
             setDiscoverNote("Lost connection while discovering new leads.");
           }
-        } finally {
-          busy = false;
         }
-      }, 2500);
+      }, 5000);
     }
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -872,23 +575,21 @@ const Leads = () => {
     if (findSelected.length === 0) return;
 
     const selectedLeads = findResults.filter(
-      (l, idx) => findSelected.includes(idx) && canSelectFindLead(l)
+      (l, idx) => findSelected.includes(idx) && canSelectFindLead(l),
     );
     if (selectedLeads.length === 0) {
-      toast.info("The selected leads have no usable email, so they cannot be added to the CRM.");
+      toast.info(
+        "The selected leads have no usable email, so they cannot be added to the CRM.",
+      );
       return;
     }
 
     try {
-      const res = await leadService.confirmFind(
-        findJobId || "candidates",
-        selectedLeads
-      );
+      const res = await leadService.confirmFind(findJobId, selectedLeads);
 
       toast.success(
-        `Added ${res.created.length} lead${res.created.length === 1 ? "" : "s"} to CRM & Selected List.${res.skipped.length ? ` Skipped ${res.skipped.length}.` : ""}`
+        `Created ${res.created.length} leads. Skipped ${res.skipped.length}.`,
       );
-      refreshDashboardMeta();
 
       // Keep Find Leads open, but drop what was just added (or already existed) from the list.
       const gone = new Set(
@@ -897,7 +598,7 @@ const Leads = () => {
           ...res.skipped
             .filter((x) => /already exists/i.test(x.reason || ""))
             .map((x) => findEmail(x.item || {})),
-        ].filter(Boolean)
+        ].filter(Boolean),
       );
       setFindResults((prev) => prev.filter((l) => !gone.has(findEmail(l))));
       setFindInCrm((n) => n + gone.size);
@@ -924,15 +625,20 @@ const Leads = () => {
     downloadCsv(
       "phone-only-followup-leads.csv",
       ["Company", "Job Title", "HR Name", "HR Phone", "Reason", "Job URL"],
-      rows.map((l) => [l["COMPANY"], l["JOB TITLE"], l["HR NAME"], l["HR PHONE"], l["SELECTION_REASON"], l["JOB URL"]])
+      rows.map((l) => [
+        l["COMPANY"],
+        l["JOB TITLE"],
+        l["HR NAME"],
+        l["HR PHONE"],
+        l["SELECTION_REASON"],
+        l["JOB URL"],
+      ]),
     );
 
   // Validate contacts before allowing CRM selection
   const canSelectFindLead = (lead) => {
     const hr = String(lead["HR CONTACT"] || "").trim();
-    const verification = String(
-      lead["VERIFICATION"] || ""
-    ).toLowerCase();
+    const verification = String(lead["VERIFICATION"] || "").toLowerCase();
 
     if (
       !hr ||
@@ -947,29 +653,69 @@ const Leads = () => {
     }
 
     const emailMatch = hr.match(
-      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
+      /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
     );
 
     if (!emailMatch) return false;
 
-    const localPart = emailMatch[0]
-      .split("@")[0]
-      .toLowerCase();
+    const localPart = emailMatch[0].split("@")[0].toLowerCase();
 
     const genericNames = [
-      "careers", "career", "jobs", "job", "hr",
-      "info", "information", "contact", "hello", "general",
-      "support", "help", "helpdesk", "service", "services",
-      "care", "customercare", "wecare", "customer-care",
-      "admin", "office", "mail", "team", "reception",
-      "enquiry", "enquiries", "inquiry", "inquiries",
-      "recruitment", "recruiter", "recruiting", "talent",
-      "hiring", "apply",
-      "sales", "marketing", "billing", "accounts", "account",
-      "finance", "legal", "press", "media", "privacy",
-      "abuse", "feedback", "noreply", "no-reply",
-      "webmaster", "postmaster", "infodesk", "desk",
-      "partners", "partnership", "business",
+      "careers",
+      "career",
+      "jobs",
+      "job",
+      "hr",
+      "info",
+      "information",
+      "contact",
+      "hello",
+      "general",
+      "support",
+      "help",
+      "helpdesk",
+      "service",
+      "services",
+      "care",
+      "customercare",
+      "wecare",
+      "customer-care",
+      "admin",
+      "office",
+      "mail",
+      "team",
+      "reception",
+      "enquiry",
+      "enquiries",
+      "inquiry",
+      "inquiries",
+      "recruitment",
+      "recruiter",
+      "recruiting",
+      "talent",
+      "hiring",
+      "apply",
+      "sales",
+      "marketing",
+      "billing",
+      "accounts",
+      "account",
+      "finance",
+      "legal",
+      "press",
+      "media",
+      "privacy",
+      "abuse",
+      "feedback",
+      "noreply",
+      "no-reply",
+      "webmaster",
+      "postmaster",
+      "infodesk",
+      "desk",
+      "partners",
+      "partnership",
+      "business",
     ];
 
     // Allow HR mailboxes when marked valid by the scraper.
@@ -986,34 +732,117 @@ const Leads = () => {
         localPart.startsWith(`${name}.`) ||
         localPart.startsWith(`${name}_`) ||
         localPart.startsWith(`${name}-`) ||
-        (localPart.startsWith(name) && /^\d+$/.test(localPart.slice(name.length)))
+        (localPart.startsWith(name) &&
+          /^\d+$/.test(localPart.slice(name.length))),
     );
 
     return !isGenericEmail;
   };
 
   const toggleFindSelectAll = () => {
-    setFindSelected(findSelected.length === findResults.length ? [] : findResults.map((_, i) => i));
+    setFindSelected(
+      findSelected.length === findResults.length
+        ? []
+        : findResults.map((_, i) => i),
+    );
   };
 
   // Delete the ticked leads from the Find Leads list (they stay hidden when discovery runs again).
   const deleteFindSelected = async () => {
     const picked = findResults.filter((_, idx) => findSelected.includes(idx));
     if (picked.length === 0) return;
-    if (!window.confirm(`Delete ${picked.length} selected lead${picked.length === 1 ? "" : "s"} from Find Leads?`)) return;
+    if (
+      !window.confirm(
+        `Delete ${picked.length} selected lead${picked.length === 1 ? "" : "s"} from Find Leads?`,
+      )
+    )
+      return;
     try {
-      await leadService.dismissCandidates(picked.map((l) => l.__key).filter(Boolean));
+      await leadService.dismissCandidates(
+        picked.map((l) => l.__key).filter(Boolean),
+      );
       const gone = new Set(picked.map((l) => l.__key));
       setFindResults((prev) => prev.filter((l) => !gone.has(l.__key)));
       setFindSelected([]);
       pageCache.set("find:candidates:", null);
-      toast.success(`Deleted ${picked.length} lead${picked.length === 1 ? "" : "s"}`);
+      toast.success(
+        `Deleted ${picked.length} lead${picked.length === 1 ? "" : "s"}`,
+      );
     } catch (err) {
       toast.error(err.message || "Could not delete the leads");
     }
   };
 
+  const addFindSelectedToList = async () => {
+    const picked = findResults.filter((lead, idx) =>
+      findSelected.includes(idx),
+    );
 
+    const keys = [...new Set(picked.map((lead) => lead.__key).filter(Boolean))];
+
+    if (!keys.length) {
+      toast.info("Select at least one lead.");
+      return;
+    }
+
+    try {
+      const res = await leadService.addSelected(keys);
+
+      await loadSelectedLeads();
+      setFindSelected([]);
+
+      toast.success(
+        `Added ${res.added} lead${res.added === 1 ? "" : "s"} to Selected Leads`,
+      );
+    } catch (err) {
+      toast.error(err.message || "Could not add selected leads");
+    }
+  };
+  const toggleSelectedLead = (key) => {
+    setSelectedLeadKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    );
+  };
+
+  const toggleAllSelectedLeads = () => {
+    const allKeys = savedSelectedLeads
+      .map((lead) => lead.__key)
+      .filter(Boolean);
+
+    setSelectedLeadKeys(
+      selectedLeadKeys.length === allKeys.length ? [] : allKeys,
+    );
+  };
+
+  const deleteSavedSelectedLeads = async () => {
+    const keys = selectedLeadKeys;
+
+    if (!keys.length) {
+      toast.info("Select at least one lead to remove.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Remove ${keys.length} selected lead(s) from your Selected Leads list?`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await leadService.removeSelected(keys);
+
+      await loadSelectedLeads();
+      setSelectedLeadKeys([]);
+
+      toast.success(
+        `Removed ${res.removed} lead${res.removed === 1 ? "" : "s"} from Selected Leads`,
+      );
+    } catch (err) {
+      toast.error(err.message || "Could not remove selected leads");
+    }
+  };
   // ---- Find Leads display helpers (read-only; they do not change what is saved) ----
   const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
   const findEmail = (l) => {
@@ -1029,7 +858,11 @@ const Leads = () => {
     if (!findEmail(l)) return null;
     if (st.includes("mx found") || st.includes("domain verified"))
       return { text: "Email verified", tone: "good" };
-    if (st.includes("no mx") || st.includes("invalid") || st.includes("disposable"))
+    if (
+      st.includes("no mx") ||
+      st.includes("invalid") ||
+      st.includes("disposable")
+    )
       return { text: "Email not valid", tone: "bad" };
     return { text: "Email format valid", tone: "warn" };
   };
@@ -1069,9 +902,7 @@ const Leads = () => {
 
   const toggleFindSelect = (idx) => {
     setFindSelected((p) =>
-      p.includes(idx)
-        ? p.filter((i) => i !== idx)
-        : [...p, idx]
+      p.includes(idx) ? p.filter((i) => i !== idx) : [...p, idx],
     );
   };
 
@@ -1137,9 +968,7 @@ const Leads = () => {
       await savedSearchService.remove(id);
       toast.success("Saved search deleted");
 
-      setSavedSearches((prev) =>
-        prev.filter((item) => item.id !== id)
-      );
+      setSavedSearches((prev) => prev.filter((item) => item.id !== id));
     } catch (e) {
       toast.error(e.message || "Failed to delete saved search");
     }
@@ -1152,9 +981,7 @@ const Leads = () => {
 
     const previousItems = [...items];
 
-    setItems((prev) =>
-      prev.filter((item) => item.id !== id)
-    );
+    setItems((prev) => prev.filter((item) => item.id !== id));
 
     setTotal((t) => Math.max(0, t - 1));
 
@@ -1187,7 +1014,9 @@ const Leads = () => {
 
         <div className="relative flex flex-col md:flex-row md:items-end md:justify-between gap-4">
           <div>
-            <h1 className={`text-3xl md:text-4xl font-semibold mb-2 ${heading}`}>
+            <h1
+              className={`text-3xl md:text-4xl font-semibold mb-2 ${heading}`}
+            >
               Leads
             </h1>
             <p className={`text-base ${subtext}`}>
@@ -1206,10 +1035,7 @@ const Leads = () => {
                 target="_blank"
                 rel="noreferrer"
               >
-                <Button
-                  variant="secondary"
-                  className={glassBtn}
-                >
+                <Button variant="secondary" className={glassBtn}>
                   <Download className="h-4 w-4" /> Export
                 </Button>
               </a>
@@ -1248,403 +1074,607 @@ const Leads = () => {
       {showFindLeads && (
         <section>
           <div className={glassPanel}>
-            <div aria-hidden className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-teal-400/25 blur-3xl" />
-            <div aria-hidden className="pointer-events-none absolute -bottom-20 -right-10 h-64 w-64 rounded-full bg-sky-500/20 blur-3xl" />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-teal-400/25 blur-3xl"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -bottom-20 -right-10 h-64 w-64 rounded-full bg-sky-500/20 blur-3xl"
+            />
             <div className="relative z-10">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className={`text-base font-semibold ${heading}`}>
-                Find Leads
-              </h3>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className={`text-base font-semibold ${heading}`}>
+                  Find Leads
+                </h3>
 
-              <button
-                onClick={() => setShowFindLeads(false)}
-                className="text-slate-400 hover:text-slate-500"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {isMember && (
-              <LeadPreferencesPanel
-                open={showPrefsModal}
-                onClose={() => setShowPrefsModal(false)}
-                darkMode={darkMode}
-                initialPreferences={findPrefs}
-                canRun={!slotLocked}
-                nextSearchLabel={slotLocked ? nextSearchLabel : ""}
-                onSaved={handlePreferencesSaved}
-              />
-            )}
-
-            {(
-              findStatus === "idle" ||
-              findStatus === "error" ||
-              findStatus === "running" ||
-              findStatus === "done"
-            ) && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  loadCandidates(findQuery.trim());
-                }}
-                className="flex gap-3 mb-4"
-              >
-                <input
-                  placeholder='Filter by company, HR name or job (leave empty to show all leads)'
-                  value={findQuery}
-                  onChange={(e) => setFindQuery(e.target.value)}
-                  disabled={findStatus === "running"}
-                  className={`flex-1 rounded-xl border px-3 py-2 text-sm ${inputBg}`}
-                />
-
-                <Button
-                  type="submit"
-                  disabled={findStatus === "running"}
-                  className="bg-[#00b5ad] text-white hover:bg-[#2dd4bf]"
+                <button
+                  onClick={() => setShowFindLeads(false)}
+                  className="text-slate-400 hover:text-slate-500"
                 >
-                  {findStatus === "running" ? "Searching..." : findQuery.trim() ? "Search" : "Show all"}
-                </Button>
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
 
-                <SlotLockedHint
-                  locked={slotLocked && discoverStatus !== "running"}
-                  missingPrefs={prefsMissing && discoverStatus !== "running"}
-                  nextTime={slotNextTime}
-                  nextSearchLabel={nextSearchLabel}
-                  darkMode={darkMode}
-                  align="right"
+              {(findStatus === "idle" ||
+                findStatus === "error" ||
+                findStatus === "running" ||
+                findStatus === "done") && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    loadCandidates(findQuery.trim());
+                  }}
+                  className="flex gap-3 mb-4"
                 >
+                  <input
+                    placeholder="Filter by company, HR name or job (leave empty to show all leads)"
+                    value={findQuery}
+                    onChange={(e) => setFindQuery(e.target.value)}
+                    disabled={findStatus === "running"}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+                  />
+
+                  <Button
+                    type="submit"
+                    disabled={findStatus === "running"}
+                    className="bg-[#00b5ad] text-white hover:bg-[#2dd4bf]"
+                  >
+                    {findStatus === "running"
+                      ? "Searching..."
+                      : findQuery.trim()
+                        ? "Search"
+                        : "Show all"}
+                  </Button>
+
                   <Button
                     type="button"
-                    onClick={() => setShowPrefsModal(true)}
-                    disabled={findStatus === "running" || discoverStatus === "running" || slotLocked}
+                    onClick={startDiscover}
+                    disabled={
+                      findStatus === "running" || discoverStatus === "running"
+                    }
                     className="bg-slate-700 text-white hover:bg-slate-600"
                   >
-                    {discoverStatus === "running" ? "Discovering..." : "Discover new"}
+                    {discoverStatus === "running"
+                      ? "Discovering..."
+                      : "Discover new"}
                   </Button>
-                </SlotLockedHint>
-              </form>
-            )}
+                </form>
+              )}
 
-            {discoverStatus !== "idle" && findStatus !== "running" && (
-              <p
-                title={discoverNote}
-                className={`mb-3 flex items-center gap-2 text-xs ${subtext}`}
-              >
-                {discoverStatus === "running" && (
-                  <>
-                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
-                    {discoverCount > 0
-                      ? `Finding new leads... ${discoverCount} found so far${discoverPhase ? ` (${discoverPhase})` : ""}`
-                      : `Finding new leads... they appear here as soon as they are found${discoverPhase ? ` (${discoverPhase})` : ""}`}
-                  </>
-                )}
-                {discoverStatus === "done" && (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                    {discoverCount} new {discoverCount === 1 ? "lead" : "leads"} found.
-                  </>
-                )}
-                {discoverStatus === "error" && (
-                  <>
-                    <XCircle className="h-3.5 w-3.5 text-rose-500" />
-                    Could not find new leads right now{discoverNote ? `: ${discoverNote}` : "."}
-                  </>
-                )}
-              </p>
-            )}
-
-            {findStatus === "running" && (
-              <div className="flex flex-col items-center justify-center py-8">
-                <FullPageSpinner />
-                <p className={`mt-4 text-sm ${subtext}`}>
-                  Searching across platforms... this can take a few minutes
+              {discoverStatus !== "idle" && findStatus !== "running" && (
+                <p
+                  title={discoverNote}
+                  className={`mb-3 flex items-center gap-2 text-xs ${subtext}`}
+                >
+                  {discoverStatus === "running" && (
+                    <>
+                      <span className="h-3 w-3 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
+                      Finding new leads in the background...
+                    </>
+                  )}
+                  {discoverStatus === "done" && (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                      {discoverCount} new{" "}
+                      {discoverCount === 1 ? "lead" : "leads"} found.
+                    </>
+                  )}
+                  {discoverStatus === "error" && (
+                    <>
+                      <XCircle className="h-3.5 w-3.5 text-rose-500" />
+                      Could not find new leads right now
+                      {discoverNote ? `: ${discoverNote}` : "."}
+                    </>
+                  )}
                 </p>
-              </div>
-            )}
+              )}
 
-            {findStatus === "done" && (
-              <div className="flex flex-col gap-4">
-                {findResults.length === 0 ? (
-                  <div className={`flex flex-col items-center gap-3 rounded-xl border border-dashed py-10 px-4 text-center ${darkMode ? "border-slate-700" : "border-slate-300"}`}>
-                    <Target className="h-8 w-8 text-[#00b5ad]" />
-                    <p className={`text-sm ${heading}`}>
-                      {discoverStatus === "running"
-                        ? "Finding leads... each one appears here the moment it is found."
-                        : findQuery.trim()
-                        ? `No saved leads match "${findQuery.trim()}".`
-                        : findInCrm > 0
-                          ? `No leads waiting. All ${findInCrm} saved leads are already in My Leads.`
-                          : "No saved leads yet."}
-                    </p>
-                    <p className={`text-xs ${subtext}`}>Discover new leads from the internet. They are saved here first, and you add the ones you want to My Leads.</p>
-                    <SlotLockedHint
-                      locked={slotLocked && discoverStatus !== "running"}
-                      missingPrefs={prefsMissing && discoverStatus !== "running"}
-                      nextTime={slotNextTime}
-                      nextSearchLabel={nextSearchLabel}
-                      darkMode={darkMode}
-                      align="center"
+              {findStatus === "running" && (
+                <div className="flex flex-col items-center justify-center py-8">
+                  <FullPageSpinner />
+                  <p className={`mt-4 text-sm ${subtext}`}>
+                    Searching across platforms... this can take a few minutes
+                  </p>
+                </div>
+              )}
+
+              {findStatus === "done" && (
+                <div className="flex flex-col gap-4">
+                  {findResults.length === 0 ? (
+                    <div
+                      className={`flex flex-col items-center gap-3 rounded-xl border border-dashed py-10 px-4 text-center ${darkMode ? "border-slate-700" : "border-slate-300"}`}
                     >
+                      <Target className="h-8 w-8 text-[#00b5ad]" />
+                      <p className={`text-sm ${heading}`}>
+                        {findQuery.trim()
+                          ? `No saved leads match "${findQuery.trim()}".`
+                          : findInCrm > 0
+                            ? `No leads waiting. All ${findInCrm} saved leads are already in My Leads.`
+                            : "No saved leads yet."}
+                      </p>
+                      <p className={`text-xs ${subtext}`}>
+                        Discover new leads from the internet. They are saved
+                        here first, and you add the ones you want to My Leads.
+                      </p>
                       <Button
                         type="button"
-                        onClick={() => setShowPrefsModal(true)}
-                        disabled={discoverStatus === "running" || slotLocked}
+                        onClick={startDiscover}
+                        disabled={discoverStatus === "running"}
                         className="bg-[#00b5ad] text-white hover:bg-[#2dd4bf]"
                       >
-                        {discoverStatus === "running" ? "Discovering..." : "Discover new"}
+                        {discoverStatus === "running"
+                          ? "Discovering..."
+                          : "Discover new"}
                       </Button>
-                    </SlotLockedHint>
-                  </div>
-                ) : (
-                  <>
-                {(() => {
-                  const st = getFindStats();
-                  const items = [
-                    { label: "Total leads checked", value: st.total, icon: Users, tone: "text-sky-600 bg-sky-50 dark:bg-sky-950/40 dark:text-sky-300", glow: "from-sky-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(14,165,233,0.25)] hover:shadow-[0_24px_50px_rgba(14,165,233,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]" },
-                    { label: "Valid leads", value: st.valid, icon: CheckCircle2, tone: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300", glow: "from-emerald-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(16,185,129,0.25)] hover:shadow-[0_24px_50px_rgba(16,185,129,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]", hint: [st.phoneOnly && `${st.phoneOnly} phone-only`, findInCrm && `${findInCrm} already in CRM`].filter(Boolean).join(" · ") },
-                    { label: "Ready for CRM", value: st.ready, icon: BadgeCheck, tone: "text-teal-600 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-300", glow: "from-teal-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(20,184,166,0.25)] hover:shadow-[0_24px_50px_rgba(20,184,166,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]", hint: "has a usable email" },
-                    { label: "Not valid", value: st.removed, icon: XCircle, tone: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300", glow: "from-rose-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(244,63,94,0.22)] hover:shadow-[0_24px_50px_rgba(244,63,94,0.38)] dark:via-white/[0.05] dark:to-white/[0.02]",
-                      hint: [st.noContact && `${st.noContact} no contact`, st.expired && `${st.expired} expired`, st.duplicate && `${st.duplicate} duplicate`].filter(Boolean).join(" · ") },
-                  ];
-                  return (
-                    <div className="grid grid-cols-2 gap-4 [perspective:1200px] lg:grid-cols-4">
-                      {items.map((it) => (
-                        <div key={it.label} className={`${findTile} bg-gradient-to-br ${it.glow}`}>
-                          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent dark:from-white/10" />
-                          <div className="flex items-center justify-between">
-                            <p className={`text-xs font-medium ${subtext}`}>{it.label}</p>
-                            <span className={`rounded-lg p-1.5 ${it.tone}`}>
-                              <it.icon className="h-4 w-4" />
-                            </span>
-                          </div>
-                          <p className={`mt-2 text-2xl font-semibold ${heading}`}>{it.value}</p>
-                          {it.hint ? <p className={`mt-0.5 text-xs ${subtext}`}>{it.hint}</p> : null}
-                        </div>
-                      ))}
                     </div>
-                  );
-                })()}
-                <div className="flex justify-between items-center">
-                  <p className={`text-sm ${subtext}`}>
-                    Found {findResults.length} {findResults.length === 1 ? "lead" : "leads"}
-                    {findResults.length === 0 && findInCrm > 0
-                      ? ` · all ${findInCrm} saved leads are already in My Leads. Click "Discover new" to find more.`
-                      : ""}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/60 bg-white/50 p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.10)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.05]">
-                    {findResults.some(isPhoneOnlyFindLead) && (
-                      <button
-                        type="button"
-                        onClick={() => downloadPhoneFollowUp(findResults.filter(isPhoneOnlyFindLead))}
-                        title="Valid mobile, no email. Kept out of the CRM; use this list for follow-up calls."
-                        className={phoneBtn}
-                      >
-                        <Download className="h-4 w-4" /> Phone-only ({findResults.filter(isPhoneOnlyFindLead).length})
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={deleteFindSelected}
-                      disabled={findSelected.length === 0}
-                      className={deleteBtn}
-                    >
-                      <Trash2 className="h-4 w-4" /> Delete Selected ({findSelected.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={confirmFind}
-                      disabled={findResults.filter((l, i) => findSelected.includes(i) && canSelectFindLead(l)).length === 0}
-                      className={addBtn}
-                    >
-                      Add Selected ({findResults.filter((l, i) => findSelected.includes(i) && canSelectFindLead(l)).length})
-                    </button>
-                  </div>
-                </div>
-
-                <div className={glassTable}>
-                  <table className="min-w-full border-separate border-spacing-y-2 text-sm">
-                    <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 [&_th]:bg-white/50 [&_th]:backdrop-blur-md [&_th:first-child]:rounded-l-xl [&_th:last-child]:rounded-r-xl dark:[&_th]:bg-white/[0.06]">
-                      <tr>
-                        <th className="py-3 px-4 w-12">
-                          <GlassCheck
-                            label="Select all leads"
-                            checked={findResults.length > 0 && findSelected.length === findResults.length}
-                            onChange={toggleFindSelectAll}
-                          />
-                        </th>
-
-                        <th className="py-3 px-4">Company</th>
-                        <th className="py-3 px-4">Email</th>
-                        <th className="py-3 px-4">HR Name</th>
-                        <th className="py-3 px-4">Job Title</th>
-                        <th className="py-3 px-4">Score</th>
-                        <th className="py-3 px-4">Confidence</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {findResults.map((l, i) => {
-                        const canSelect = canSelectFindLead(l);
+                  ) : (
+                    <>
+                      {(() => {
+                        const st = getFindStats();
+                        const items = [
+                          {
+                            label: "Total leads checked",
+                            value: st.total,
+                            icon: Users,
+                            tone: "text-sky-600 bg-sky-50 dark:bg-sky-950/40 dark:text-sky-300",
+                            glow: "from-sky-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(14,165,233,0.25)] hover:shadow-[0_24px_50px_rgba(14,165,233,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]",
+                          },
+                          {
+                            label: "Valid leads",
+                            value: st.valid,
+                            icon: CheckCircle2,
+                            tone: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300",
+                            glow: "from-emerald-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(16,185,129,0.25)] hover:shadow-[0_24px_50px_rgba(16,185,129,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]",
+                            hint: [
+                              st.phoneOnly && `${st.phoneOnly} phone-only`,
+                              findInCrm && `${findInCrm} already in CRM`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · "),
+                          },
+                          {
+                            label: "Ready for CRM",
+                            value: st.ready,
+                            icon: BadgeCheck,
+                            tone: "text-teal-600 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-300",
+                            glow: "from-teal-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(20,184,166,0.25)] hover:shadow-[0_24px_50px_rgba(20,184,166,0.40)] dark:via-white/[0.05] dark:to-white/[0.02]",
+                            hint: "has a usable email",
+                          },
+                          {
+                            label: "Not valid",
+                            value: st.removed,
+                            icon: XCircle,
+                            tone: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300",
+                            glow: "from-rose-500/25 via-white/30 to-white/10 shadow-[0_14px_36px_rgba(244,63,94,0.22)] hover:shadow-[0_24px_50px_rgba(244,63,94,0.38)] dark:via-white/[0.05] dark:to-white/[0.02]",
+                            hint: [
+                              st.noContact && `${st.noContact} no contact`,
+                              st.expired && `${st.expired} expired`,
+                              st.duplicate && `${st.duplicate} duplicate`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · "),
+                          },
+                        ];
                         return (
-                          <tr
-                            key={i}
-                            className={`group ${!canSelect ? "opacity-70" : ""}`}
-                          >
-                            <td className={rowCell(findSelected.includes(i))}>
-                              <GlassCheck
-                                label={`Select ${l["COMPANY"] || "lead"}`}
-                                checked={findSelected.includes(i)}
-                                onChange={() => toggleFindSelect(i)}
-                              />
-                            </td>
-
-                            <td className={rowCell(findSelected.includes(i))}>
-                              <div className="flex items-start gap-3">
-                                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-sm font-semibold text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">
-                                  {String(l["COMPANY"] || "?").trim().charAt(0).toUpperCase()}
+                          <div className="grid grid-cols-2 gap-4 [perspective:1200px] lg:grid-cols-4">
+                            {items.map((it) => (
+                              <div
+                                key={it.label}
+                                className={`${findTile} bg-gradient-to-br ${it.glow}`}
+                              >
+                                <div
+                                  aria-hidden
+                                  className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent dark:from-white/10"
+                                />
+                                <div className="flex items-center justify-between">
+                                  <p
+                                    className={`text-xs font-medium ${subtext}`}
+                                  >
+                                    {it.label}
+                                  </p>
+                                  <span
+                                    className={`rounded-lg p-1.5 ${it.tone}`}
+                                  >
+                                    <it.icon className="h-4 w-4" />
+                                  </span>
                                 </div>
-                                <div className="min-w-0">
-                                  <div className={`font-medium ${heading}`}>
-                                    {l["COMPANY"] || "Unknown"}
-                                    {l.__new ? (
-                                      <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                                        New
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <div className="mt-1.5 flex flex-wrap gap-2">
-                                    {findPhone(l) ? (
+                                <p
+                                  className={`mt-2 text-2xl font-semibold ${heading}`}
+                                >
+                                  {it.value}
+                                </p>
+                                {it.hint ? (
+                                  <p className={`mt-0.5 text-xs ${subtext}`}>
+                                    {it.hint}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                      <div className="flex justify-between items-center">
+                        <p className={`text-sm ${subtext}`}>
+                          Found {findResults.length}{" "}
+                          {findResults.length === 1 ? "lead" : "leads"}
+                          {findResults.length === 0 && findInCrm > 0
+                            ? ` · all ${findInCrm} saved leads are already in My Leads. Click "Discover new" to find more.`
+                            : ""}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/60 bg-white/50 p-1.5 shadow-[0_8px_28px_rgba(15,23,42,0.10)] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.05]">
+                          {findResults.some(isPhoneOnlyFindLead) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadPhoneFollowUp(
+                                  findResults.filter(isPhoneOnlyFindLead),
+                                )
+                              }
+                              title="Valid mobile, no email. Kept out of the CRM; use this list for follow-up calls."
+                              className={phoneBtn}
+                            >
+                              <Download className="h-4 w-4" /> Phone-only (
+                              {findResults.filter(isPhoneOnlyFindLead).length})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={deleteFindSelected}
+                            disabled={findSelected.length === 0}
+                            className={deleteBtn}
+                          >
+                            <Trash2 className="h-4 w-4" /> Dismiss Selected (
+                            {findSelected.length})
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={addFindSelectedToList}
+                            disabled={findSelected.length === 0}
+                            className={addBtn}
+                          >
+                            <ListChecks className="h-4 w-4" /> Add Selected (
+                            {findSelected.length})
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={confirmFind}
+                            disabled={
+                              findResults.filter(
+                                (l, i) =>
+                                  findSelected.includes(i) &&
+                                  canSelectFindLead(l),
+                              ).length === 0
+                            }
+                            className={glassBtn}
+                          >
+                            <Users className="h-4 w-4" /> Add to CRM (
+                            {
+                              findResults.filter(
+                                (l, i) =>
+                                  findSelected.includes(i) &&
+                                  canSelectFindLead(l),
+                              ).length
+                            }
+                            )
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={glassTable}>
+                        <table className="min-w-full border-separate border-spacing-y-2 text-sm">
+                          <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 [&_th]:bg-white/50 [&_th]:backdrop-blur-md [&_th:first-child]:rounded-l-xl [&_th:last-child]:rounded-r-xl dark:[&_th]:bg-white/[0.06]">
+                            <tr>
+                              <th className="py-3 px-4 w-12">
+                                <GlassCheck
+                                  label="Select all leads"
+                                  checked={
+                                    findResults.length > 0 &&
+                                    findSelected.length === findResults.length
+                                  }
+                                  onChange={toggleFindSelectAll}
+                                />
+                              </th>
+
+                              <th className="py-3 px-4">Company</th>
+                              <th className="py-3 px-4">Email</th>
+                              <th className="py-3 px-4">HR Name</th>
+                              <th className="py-3 px-4">Job Title</th>
+                              <th className="py-3 px-4">Score</th>
+                              <th className="py-3 px-4">Confidence</th>
+                            </tr>
+                          </thead>
+
+                          <tbody>
+                            {findResults.map((l, i) => {
+                              const canSelect = canSelectFindLead(l);
+                              return (
+                                <tr
+                                  key={i}
+                                  className={`group ${!canSelect ? "opacity-70" : ""}`}
+                                >
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    <GlassCheck
+                                      label={`Select ${l["COMPANY"] || "lead"}`}
+                                      checked={findSelected.includes(i)}
+                                      onChange={() => toggleFindSelect(i)}
+                                    />
+                                  </td>
+
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    <div className="flex items-start gap-3">
+                                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-sm font-semibold text-teal-700 dark:bg-teal-950/40 dark:text-teal-300">
+                                        {String(l["COMPANY"] || "?")
+                                          .trim()
+                                          .charAt(0)
+                                          .toUpperCase()}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div
+                                          className={`font-medium ${heading}`}
+                                        >
+                                          {l["COMPANY"] || "Unknown"}
+                                          {l.__new ? (
+                                            <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                                              New
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        <div className="mt-1.5 flex flex-wrap gap-2">
+                                          {findPhone(l) ? (
+                                            <span
+                                              title={phoneState(l)?.text}
+                                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${toneCls(phoneState(l)?.tone)}`}
+                                            >
+                                              <Phone className="h-3 w-3" />
+                                              {findPhone(l)}
+                                            </span>
+                                          ) : (
+                                            <span
+                                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${darkMode ? "border-slate-700 text-slate-400" : "border-slate-200 text-slate-500"}`}
+                                            >
+                                              <Phone className="h-3 w-3" /> No
+                                              mobile
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    {findEmail(l) ? (
                                       <span
-                                        title={phoneState(l)?.text}
-                                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${toneCls(phoneState(l)?.tone)}`}
+                                        title={`${emailState(l)?.text || ""}${l["EMAIL KIND"] === "hr_mailbox" ? " · HR mailbox (not a named person)" : l["EMAIL KIND"] === "personal" ? " · personal email" : ""}`}
+                                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${toneCls(emailState(l)?.tone)}`}
                                       >
-                                        <Phone className="h-3 w-3" />
-                                        {findPhone(l)}
+                                        <Mail className="h-3 w-3" />
+                                        {findEmail(l)}
                                       </span>
                                     ) : (
-                                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${darkMode ? "border-slate-700 text-slate-400" : "border-slate-200 text-slate-500"}`}>
-                                        <Phone className="h-3 w-3" /> No mobile
+                                      <span
+                                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${darkMode ? "border-slate-700 text-slate-400" : "border-slate-200 text-slate-500"}`}
+                                      >
+                                        <Mail className="h-3 w-3" /> No email
                                       </span>
                                     )}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
+                                  </td>
 
-                            <td className={rowCell(findSelected.includes(i))}>
-                            {findEmail(l) ? (
-                              <span
-                                title={`${emailState(l)?.text || ""}${l["EMAIL KIND"] === "hr_mailbox" ? " · HR mailbox (not a named person)" : l["EMAIL KIND"] === "personal" ? " · personal email" : ""}`}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${toneCls(emailState(l)?.tone)}`}
-                              >
-                                <Mail className="h-3 w-3" />
-                                {findEmail(l)}
-                              </span>
-                            ) : (
-                              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${darkMode ? "border-slate-700 text-slate-400" : "border-slate-200 text-slate-500"}`}>
-                                <Mail className="h-3 w-3" /> No email
-                              </span>
-                            )}
-                            </td>
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    {l["HR NAME"] &&
+                                    !/^not\s*disclosed$/i.test(l["HR NAME"]) ? (
+                                      <>
+                                        <div
+                                          className={`font-medium ${heading}`}
+                                        >
+                                          {l["HR NAME"]}
+                                        </div>
+                                        {l["HR TITLE"] ? (
+                                          <div className={`text-xs ${subtext}`}>
+                                            {l["HR TITLE"]}
+                                          </div>
+                                        ) : null}
+                                      </>
+                                    ) : (
+                                      <span className={`text-xs ${subtext}`}>
+                                        Not available
+                                      </span>
+                                    )}
+                                  </td>
 
-                            <td className={rowCell(findSelected.includes(i))}>
-                              {l["HR NAME"] && !/^not\s*disclosed$/i.test(l["HR NAME"]) ? (
-                                <>
-                                  <div className={`font-medium ${heading}`}>{l["HR NAME"]}</div>
-                                  {l["HR TITLE"] ? (
-                                    <div className={`text-xs ${subtext}`}>{l["HR TITLE"]}</div>
-                                  ) : null}
-                                </>
-                              ) : (
-                                <span className={`text-xs ${subtext}`}>Not available</span>
-                              )}
-                            </td>
+                                  <td
+                                    className={`${rowCell(findSelected.includes(i))} ${body}`}
+                                  >
+                                    {l["JOB TITLE"] || "Not available"}
+                                  </td>
 
-                            <td className={`${rowCell(findSelected.includes(i))} ${body}`}>
-                              {l["JOB TITLE"] || "Not available"}
-                            </td>
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    <span
+                                      title={l["SELECTION_REASON"] || ""}
+                                      className={`inline-flex min-w-[2.5rem] justify-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                        Number(l["SCORE"]) >= 80
+                                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                          : Number(l["SCORE"]) >= 50
+                                            ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                      }`}
+                                    >
+                                      {l["SCORE"] ?? "—"}
+                                    </span>
+                                  </td>
 
-                            <td className={rowCell(findSelected.includes(i))}>
-                              <span
-                                title={l["SELECTION_REASON"] || ""}
-                                className={`inline-flex min-w-[2.5rem] justify-center rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                  Number(l["SCORE"]) >= 80
-                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                                    : Number(l["SCORE"]) >= 50
-                                      ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                }`}
-                              >
-                                {l["SCORE"] ?? "—"}
-                              </span>
-                            </td>
-
-                            <td className={rowCell(findSelected.includes(i))}>
-                              <ConfidenceBadge
-                                level={
-                                  l["CONFIDENCE"] ||
-                                  (canSelect ? "medium" : isPhoneOnlyFindLead(l) ? "low" : "none")
-                                }
-                                reason={l["CONFIDENCE_REASON"] || l["SELECTION_REASON"]}
-                                score={l["CONFIDENCE_SCORE"]}
-                              />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                  </>
-                )}
-
-                <div className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs ${glassTable} ${subtext}`}>
-                  {discoverStatus === "running" ? (
-                    <>
-                      <span className="mt-0.5 h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-teal-500 border-t-transparent" />
-                      <span>
-                        Finding new leads
-                        {discoverSearch?.role
-                          ? ` for ${discoverSearch.role}${discoverSearch.location ? ` in ${discoverSearch.location}` : ""}`
-                          : ""}
-                        {" "}and adding them to this list...
-                      </span>
+                                  <td
+                                    className={rowCell(
+                                      findSelected.includes(i),
+                                    )}
+                                  >
+                                    <ConfidenceBadge
+                                      level={
+                                        l["CONFIDENCE"] ||
+                                        (canSelect
+                                          ? "medium"
+                                          : isPhoneOnlyFindLead(l)
+                                            ? "low"
+                                            : "none")
+                                      }
+                                      reason={
+                                        l["CONFIDENCE_REASON"] ||
+                                        l["SELECTION_REASON"]
+                                      }
+                                      score={l["CONFIDENCE_SCORE"]}
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     </>
-                  ) : prefsMissing ? (
-                    <span className="font-medium text-amber-600 dark:text-amber-400">
-                      {NO_PREFS_HINT}
-                    </span>
-                  ) : (
-                    <span>
-                      New leads are searched for automatically once every 30 minutes (on the hour and half hour), rotating 1 saved role per slot.{" "}
-                      {findSlot
-                        ? findSlot.canRun
-                          ? findSlot.nextSearch
-                            ? `Ready to search: ${findSlot.nextSearch.role}${findSlot.nextSearch.location ? ` in ${findSlot.nextSearch.location}` : ""}.`
-                            : "A new search is ready."
-                          : nextSearchLabel
-                            ? `${nextSearchLabel}.`
-                            : `Next search: ${slotNextTime}.`
-                        : ""}{" "}
-                      Tick the leads you want and add them to My Leads.{" "}
-                      <button
-                        type="button"
-                        onClick={() => setShowPrefsModal(true)}
-                        className="font-medium text-[#00b5ad] underline-offset-2 hover:underline"
-                      >
-                        Edit roles
-                      </button>
-                    </span>
                   )}
                 </div>
-              </div>
-            )}
+              )}
             </div>
           </div>
         </section>
       )}
+
+      {/* Selected Leads */}
+      <section className="mb-6">
+        <div className={`rounded-2xl border p-6 ${card}`}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className={`text-base font-semibold ${heading}`}>
+                Selected Leads ({savedSelectedLeads.length})
+              </h3>
+              <p className={`mt-1 text-sm ${subtext}`}>
+                Your saved leads from Find Leads.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={deleteSavedSelectedLeads}
+              disabled={selectedLeadKeys.length === 0}
+              className={deleteBtn}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Selected ({selectedLeadKeys.length})
+            </button>
+          </div>
+
+          {selectedLeadsLoading ? (
+            <div className="py-6 text-center">
+              <FullPageSpinner />
+            </div>
+          ) : savedSelectedLeads.length === 0 ? (
+            <div
+              className={`rounded-xl border border-dashed p-8 text-center ${divider}`}
+            >
+              <ListChecks className="mx-auto mb-3 h-8 w-8 text-teal-500" />
+              <p className={`font-medium ${heading}`}>No selected leads yet</p>
+              <p className={`mt-1 text-sm ${subtext}`}>
+                Select leads in Find Leads and click Add Selected to save them
+                here.
+              </p>
+            </div>
+          ) : (
+            <div className={glassTable}>
+              <table className="min-w-full border-separate border-spacing-y-2 text-sm">
+                <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">
+                      <GlassCheck
+                        label="Select all saved leads"
+                        checked={
+                          savedSelectedLeads.length > 0 &&
+                          selectedLeadKeys.length ===
+                            savedSelectedLeads.filter((l) => l.__key).length
+                        }
+                        onChange={toggleAllSelectedLeads}
+                      />
+                    </th>
+                    <th className="px-4 py-3">Company</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">HR Name</th>
+                    <th className="px-4 py-3">Job Title</th>
+                    <th className="px-4 py-3">Score</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {savedSelectedLeads.map((lead, index) => {
+                    const key = lead.__key;
+
+                    return (
+                      <tr key={key || index} className="group">
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          <GlassCheck
+                            label={`Select ${lead["COMPANY"] || "lead"}`}
+                            checked={selectedLeadKeys.includes(key)}
+                            onChange={() => toggleSelectedLead(key)}
+                          />
+                        </td>
+
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          <span className={`font-medium ${heading}`}>
+                            {lead["COMPANY"] || "Unknown"}
+                          </span>
+                        </td>
+
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          <span className={body}>
+                            {findEmail(lead) || "Not available"}
+                          </span>
+                        </td>
+
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          <span className={body}>
+                            {lead["HR NAME"] || "Not available"}
+                          </span>
+                        </td>
+
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          <span className={body}>
+                            {lead["JOB TITLE"] || "Not available"}
+                          </span>
+                        </td>
+
+                        <td className={rowCell(selectedLeadKeys.includes(key))}>
+                          {lead["SCORE"] ?? "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* New Lead */}
       {showCreate && (
@@ -1737,10 +1767,10 @@ const Leads = () => {
                 className={`rounded-xl border px-3 py-2 text-sm ${inputBg}`}
               >
                 {LEAD_SOURCES.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
 
               <div className="md:col-span-2 flex gap-2">
@@ -1770,9 +1800,20 @@ const Leads = () => {
       )}
 
       {/* Leads table */}
-      {!loading && items.length === 0 && total === 0 && !(filters.search || filters.status || filters.source || filters.tagId || filters.suppressed) ? (
+      {!loading &&
+      items.length === 0 &&
+      total === 0 &&
+      !(
+        filters.search ||
+        filters.status ||
+        filters.source ||
+        filters.tagId ||
+        filters.suppressed
+      ) ? (
         <section>
-          <div className={`flex flex-col items-center rounded-2xl border px-6 py-16 text-center ${card}`}>
+          <div
+            className={`flex flex-col items-center rounded-2xl border px-6 py-16 text-center ${card}`}
+          >
             <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#00b5ad]/10 text-[#00b5ad] shadow-[0_10px_30px_rgba(20,184,166,0.20)]">
               <Users className="h-8 w-8" />
             </span>
@@ -1780,411 +1821,357 @@ const Leads = () => {
           </div>
         </section>
       ) : (
-      <section>
-        {/* Pipeline & Selected Leads Summary Dashboard */}
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div onClick={() => switchViewMode("all")} className={`${tile3d} cursor-pointer`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold uppercase tracking-wider ${subtext}`}>Total Pipeline</span>
-              <Users className="h-4 w-4 text-sky-500" />
-            </div>
-            <p className={`mt-1.5 text-2xl font-bold ${heading}`}>{pipelineStats.total || total}</p>
-            <p className={`mt-0.5 text-xs ${subtext}`}>All CRM leads</p>
-          </div>
+        <section>
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
+            <SectionHeading label="Your Leads" darkMode={darkMode} />
 
-          <div
-            onClick={() => {
-              switchViewMode("all");
-              setFilters((p) => ({ ...p, source: "database_search" }));
-            }}
-            className={`${tile3d} cursor-pointer`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold uppercase tracking-wider ${subtext}`}>Scraped Leads</span>
-              <Globe className="h-4 w-4 text-teal-500" />
-            </div>
-            <p className={`mt-1.5 text-2xl font-bold ${heading}`}>{pipelineStats.scraped}</p>
-            <p className={`mt-0.5 text-xs ${subtext}`}>Imported via Find Leads</p>
-          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                placeholder="Search name, email, company…"
+                value={filters.search}
+                onChange={(e) =>
+                  setFilters((p) => ({ ...p, search: e.target.value }))
+                }
+                className={`w-64 max-w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
+              />
 
-          <div onClick={() => switchViewMode("selected")} className={`${tile3d} cursor-pointer ${viewMode === "selected" ? "ring-2 ring-teal-500/60" : ""}`}>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">Selected List</span>
-              <ListChecks className="h-4 w-4 text-teal-500" />
-            </div>
-            <p className="mt-1.5 text-2xl font-bold text-teal-600 dark:text-teal-400">{pipelineStats.selectedCount}</p>
-            <p className={`mt-0.5 text-xs ${subtext}`}>Click to view selected leads</p>
-          </div>
+              <div className="relative" ref={filterMenuRef}>
+                <Button
+                  variant="secondary"
+                  onClick={() => setShowFilterMenu((p) => !p)}
+                  className={
+                    !darkMode
+                      ? "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
+                      : "bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
+                  }
+                >
+                  <Filter className="h-4 w-4" /> Filters
+                  {[
+                    filters.status,
+                    filters.source,
+                    filters.tagId,
+                    filters.suppressed,
+                  ].filter(Boolean).length > 0 && (
+                    <span className="ml-1 rounded-full bg-[#00b5ad] px-1.5 text-[10px] font-semibold text-white">
+                      {
+                        [
+                          filters.status,
+                          filters.source,
+                          filters.tagId,
+                          filters.suppressed,
+                        ].filter(Boolean).length
+                      }
+                    </span>
+                  )}
+                </Button>
 
-          <div className={`${tile3d} flex flex-col justify-between`}>
-            <div className="flex items-center justify-between">
-              <span className={`text-xs font-semibold uppercase tracking-wider ${subtext}`}>Campaign Action</span>
-              <Send className="h-4 w-4 text-emerald-500" />
-            </div>
-            <div className="mt-2">
+                {showFilterMenu && (
+                  <div
+                    className={`absolute right-0 z-30 mt-2 w-64 rounded-xl border p-3 shadow-xl flex flex-col gap-2 ${card}`}
+                  >
+                    <select
+                      value={filters.status}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, status: e.target.value }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
+                    >
+                      <option value="">All Statuses</option>
+                      {[
+                        "new",
+                        "contacted",
+                        "qualified",
+                        "in_progress",
+                        "converted",
+                        "closed",
+                        "lost",
+                      ].map((st) => (
+                        <option key={st}>{st}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={filters.source}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, source: e.target.value }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
+                    >
+                      <option value="">All Sources</option>
+                      {ORIGIN_FILTERS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                      {filters.source &&
+                        !ORIGIN_FILTERS.some(
+                          (o) => o.value === filters.source,
+                        ) && (
+                          <option value={filters.source}>
+                            {LEAD_SOURCES.find(
+                              (o) => o.value === filters.source,
+                            )?.label || filters.source}
+                          </option>
+                        )}
+                    </select>
+
+                    <select
+                      value={filters.tagId}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, tagId: e.target.value }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
+                    >
+                      <option value="">All Tags</option>
+                      {tags.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={filters.suppressed || ""}
+                      onChange={(e) =>
+                        setFilters((p) => ({
+                          ...p,
+                          suppressed: e.target.value,
+                        }))
+                      }
+                      className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
+                    >
+                      <option value="">All Leads</option>
+                      <option value="true">Suppressed</option>
+                      <option value="false">Not Suppressed</option>
+                    </select>
+
+                    {[
+                      filters.status,
+                      filters.source,
+                      filters.tagId,
+                      filters.suppressed,
+                    ].filter(Boolean).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilters((p) => ({
+                            ...p,
+                            status: "",
+                            source: "",
+                            tagId: "",
+                            suppressed: "",
+                          }))
+                        }
+                        className="text-xs text-[#00b5ad] text-left hover:underline"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <Button
-                type="button"
-                onClick={createCampaignForSelected}
-                disabled={selected.length === 0 && pipelineStats.selectedCount === 0}
-                className="w-full bg-[#00b5ad] text-white hover:bg-[#2dd4bf] text-xs"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {selected.length > 0
-                  ? `Campaign for ${selected.length} Checked`
-                  : `Campaign for Selected (${pipelineStats.selectedCount})`}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-end justify-between gap-3 mb-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <SectionHeading label={viewMode === "selected" ? "Selected Leads" : "Your Leads"} darkMode={darkMode} />
-            <div className="mb-6 inline-flex rounded-xl border border-white/60 bg-white/50 p-1 text-xs backdrop-blur-md dark:border-white/10 dark:bg-white/[0.04]">
-              <button
-                type="button"
-                onClick={() => switchViewMode("all")}
-                className={`rounded-lg px-3 py-1 font-semibold transition ${viewMode === "all" ? "bg-[#00b5ad] text-white shadow-sm" : subtext}`}
-              >
-                All Leads
-              </button>
-              <button
-                type="button"
-                onClick={() => switchViewMode("selected")}
-                className={`rounded-lg px-3 py-1 font-semibold transition ${viewMode === "selected" ? "bg-[#00b5ad] text-white shadow-sm" : subtext}`}
-              >
-                Selected List ({pipelineStats.selectedCount})
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              placeholder="Search name, email, company…"
-              value={filters.search}
-              onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
-              className={`w-64 max-w-full rounded-xl border px-3 py-2 text-sm ${inputBg}`}
-            />
-
-            <div className="relative" ref={filterMenuRef}>
-              <Button
+                onClick={saveSearch}
                 variant="secondary"
-                onClick={() => setShowFilterMenu((p) => !p)}
                 className={
                   !darkMode
                     ? "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
                     : "bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
                 }
               >
-                <Filter className="h-4 w-4" /> Filters
-                {[filters.status, filters.source, filters.tagId, filters.suppressed].filter(Boolean).length > 0 && (
-                  <span className="ml-1 rounded-full bg-[#00b5ad] px-1.5 text-[10px] font-semibold text-white">{[filters.status, filters.source, filters.tagId, filters.suppressed].filter(Boolean).length}</span>
-                )}
+                <Save className="h-4 w-4" /> Save
               </Button>
+            </div>
+          </div>
 
-              {showFilterMenu && (
-                <div className={`absolute right-0 z-30 mt-2 w-64 rounded-xl border p-3 shadow-xl flex flex-col gap-2 ${card}`}>
-                  <select
-                    value={filters.status}
-                    onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}
-                    className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
+          <div className="mb-3">
+            {savedSearches.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-xs ${subtext}`}>Saved:</span>
+
+                {savedSearches.map((s) => (
+                  <div
+                    key={s.id}
+                    className={`inline-flex items-center gap-2 rounded-full border pl-3 pr-2 py-0.5 text-xs ${
+                      darkMode
+                        ? "border-slate-700 bg-slate-800 text-slate-300"
+                        : "border-slate-300 bg-slate-50 text-slate-700"
+                    }`}
                   >
-                    <option value="">All Statuses</option>
-                    {["new", "contacted", "qualified", "in_progress", "converted", "closed", "lost"].map((st) => (
-                      <option key={st}>{st}</option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={filters.source}
-                    onChange={(e) => setFilters((p) => ({ ...p, source: e.target.value }))}
-                    className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
-                  >
-                    <option value="">All Sources</option>
-                    {ORIGIN_FILTERS.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                    {filters.source && !ORIGIN_FILTERS.some((o) => o.value === filters.source) && (
-                      <option value={filters.source}>
-                        {LEAD_SOURCES.find((o) => o.value === filters.source)?.label || filters.source}
-                      </option>
-                    )}
-                  </select>
-
-                  <select
-                    value={filters.tagId}
-                    onChange={(e) => setFilters((p) => ({ ...p, tagId: e.target.value }))}
-                    className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
-                  >
-                    <option value="">All Tags</option>
-                    {tags.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={filters.suppressed || ""}
-                    onChange={(e) => setFilters((p) => ({ ...p, suppressed: e.target.value }))}
-                    className={`rounded-xl border px-3 py-2 text-sm w-full ${inputBg}`}
-                  >
-                    <option value="">All Leads</option>
-                    <option value="true">Suppressed</option>
-                    <option value="false">Not Suppressed</option>
-                  </select>
-
-                  {[filters.status, filters.source, filters.tagId, filters.suppressed].filter(Boolean).length > 0 && (
                     <button
-                      type="button"
-                      onClick={() => setFilters((p) => ({ ...p, status: "", source: "", tagId: "", suppressed: "" }))}
-                      className="text-xs text-[#00b5ad] text-left hover:underline"
+                      onClick={() => applySaved(s)}
+                      className="hover:text-[#00b5ad] font-medium transition-colors"
                     >
-                      Clear filters
+                      {s.name}
                     </button>
-                  )}
-                </div>
-              )}
-            </div>
 
-            <Button
-              onClick={saveSearch}
-              variant="secondary"
-              className={
-                !darkMode
-                  ? "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"
-                  : "bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
-              }
-            >
-              <Save className="h-4 w-4" /> Save
-            </Button>
-          </div>
-        </div>
-
-        <div className="mb-3">
-          {savedSearches.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`text-xs ${subtext}`}>Saved:</span>
-
-              {savedSearches.map((s) => (
-                <div
-                  key={s.id}
-                  className={`inline-flex items-center gap-2 rounded-full border pl-3 pr-2 py-0.5 text-xs ${
-                    darkMode
-                      ? "border-slate-700 bg-slate-800 text-slate-300"
-                      : "border-slate-300 bg-slate-50 text-slate-700"
-                  }`}
-                >
-                  <button
-                    onClick={() => applySaved(s)}
-                    className="hover:text-[#00b5ad] font-medium transition-colors"
-                  >
-                    {s.name}
-                  </button>
-
-                  <button
-                    onClick={(e) => deleteSavedSearch(e, s.id)}
-                    className="rounded-full p-0.5 hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition-colors"
-                    title="Delete search shortcut"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {selected.length > 0 && isMember && (
-          <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-500/30 bg-teal-500/10 px-4 py-2.5 text-xs backdrop-blur-md`}>
-            <span className={`font-semibold ${heading}`}>
-              {selected.length} lead{selected.length === 1 ? "" : "s"} checked
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              {viewMode !== "selected" && (
-                <Button type="button" variant="secondary" onClick={addCheckedToSelectedList} className="text-xs h-8">
-                  <ListChecks className="h-3.5 w-3.5" /> Add to Selected List
-                </Button>
-              )}
-              {viewMode === "selected" && selectedTag && (
-                <Button type="button" variant="secondary" onClick={removeCheckedFromSelectedList} className="text-xs h-8 text-rose-500">
-                  <X className="h-3.5 w-3.5" /> Remove from Selected
-                </Button>
-              )}
-              <Button type="button" onClick={createCampaignForSelected} className="bg-[#00b5ad] text-white hover:bg-[#2dd4bf] text-xs h-8">
-                <Send className="h-3.5 w-3.5" /> Create Campaign ({selected.length})
-              </Button>
-              <button type="button" onClick={() => setSelected([])} className={`px-2 text-xs hover:underline ${subtext}`}>
-                Clear
-              </button>
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <ErrorBanner
-            error={error}
-            onRetry={() => load(page)}
-          />
-        )}
-
-        <div className={`rounded-2xl border ${card} overflow-hidden`}>
-          {loading && items.length === 0 ? (
-            <FullPageSpinner compact />
-          ) : (viewMode === "selected" && !selectedTag) || items.length === 0 ? (
-            <EmptyState
-              icon={Target}
-              title="No leads match your filters"
-              body="Try clearing filters or importing a CSV."
-            />
-          ) : (
-            <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
-              <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
-                <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="py-3 px-4 w-10">
-                      <GlassCheck
-                        label="Select all visible leads"
-                        checked={items.length > 0 && selected.length === items.length}
-                        onChange={toggleAllLeadRows}
-                      />
-                    </th>
-                    <th className="py-3 px-4">Name</th>
-                    <th className="py-3 px-4">Email</th>
-                    <th className="py-3 px-4">Company</th>
-                    <th className="py-3 px-4">Source</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Score</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {items.map((l) => (
-                    <tr
-                      key={l.id}
-                      className={`cursor-pointer ${
-                        darkMode
-                          ? "hover:bg-slate-800/40"
-                          : "hover:bg-slate-50/60"
-                      }`}
-                      onClick={() => navigate(`/leads/${l.id}`)}
+                    <button
+                      onClick={(e) => deleteSavedSearch(e, s.id)}
+                      className="rounded-full p-0.5 hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition-colors"
+                      title="Delete search shortcut"
                     >
-                      <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                        <GlassCheck
-                          label={`Select ${l.name}`}
-                          checked={selected.includes(l.id)}
-                          onChange={() => toggleLeadRow(l.id)}
-                        />
-                      </td>
-                      <td className={`py-3 px-4 font-medium ${heading}`}>
-                        <div>{l.name}</div>
-                        {l.jobTitle ? <div className={`text-xs font-normal ${subtext}`}>{l.jobTitle}</div> : null}
-                      </td>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-                      <td className={`py-3 px-4 ${body}`}>
-                        <div className="flex items-center gap-2">
-                          {l.email}
-                          <CopyButton value={l.email} />
-                        </div>
-                        {l.phone ? (
-                          <div className={`mt-0.5 flex items-center gap-1 text-xs ${subtext}`}>
-                            <Phone className="h-3 w-3 text-teal-500" /> {l.phone}
+          {error && <ErrorBanner error={error} onRetry={() => load(page)} />}
+
+          <div className={`rounded-2xl border ${card} overflow-hidden`}>
+            {loading && items.length === 0 ? (
+              <FullPageSpinner compact />
+            ) : items.length === 0 ? (
+              <EmptyState
+                icon={Target}
+                title="No leads match your filters"
+                body="Try clearing filters or importing a CSV."
+              />
+            ) : (
+              <div
+                className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}
+              >
+                <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                  <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <tr>
+                      <th className="py-3 px-4">Name</th>
+                      <th className="py-3 px-4">Email</th>
+                      <th className="py-3 px-4">Company</th>
+                      <th className="py-3 px-4">Source</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Score</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {items.map((l) => (
+                      <tr
+                        key={l.id}
+                        className={`cursor-pointer ${
+                          darkMode
+                            ? "hover:bg-slate-800/40"
+                            : "hover:bg-slate-50/60"
+                        }`}
+                        onClick={() => navigate(`/leads/${l.id}`)}
+                      >
+                        <td className={`py-3 px-4 font-medium ${heading}`}>
+                          {l.name}
+                        </td>
+
+                        <td className={`py-3 px-4 ${body}`}>
+                          <div className="flex items-center gap-2">
+                            {l.email}
+                            <CopyButton value={l.email} />
                           </div>
-                        ) : null}
-                      </td>
+                        </td>
 
-                      <td className={`py-3 px-4 ${body}`}>
-                        {l.companyName || "—"}
-                      </td>
+                        <td className={`py-3 px-4 ${body}`}>
+                          {l.companyName || "—"}
+                        </td>
 
-                      <td className="py-3 px-4">
-                        {(() => {
-                          const o = originOf(l);
-                          return (
+                        <td className="py-3 px-4">
+                          {(() => {
+                            const o = originOf(l);
+                            return (
+                              <span
+                                title={
+                                  o.scraped
+                                    ? "Found by the web scraper"
+                                    : o.kind === "excel"
+                                      ? "Imported from a file"
+                                      : "Added by hand"
+                                }
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${ORIGIN_STYLE[o.kind]}`}
+                              >
+                                {o.kind === "excel" ? (
+                                  <FileSpreadsheet className="h-3 w-3" />
+                                ) : o.scraped ? (
+                                  <Globe className="h-3 w-3" />
+                                ) : null}
+                                {o.label}
+                              </span>
+                            );
+                          })()}
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              title={o.scraped ? "Found by the web scraper" : o.kind === "excel" ? "Imported from a file" : "Added by hand"}
-                              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${ORIGIN_STYLE[o.kind]}`}
-                            >
-                              {o.kind === "excel" ? <FileSpreadsheet className="h-3 w-3" /> : o.scraped ? <Globe className="h-3 w-3" /> : null}
-                              {o.label}
-                            </span>
-                          );
-                        })()}
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                              l.status === "lost"
-                                ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
-                                : l.status === "converted"
-                                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                                  : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                            }`}
-                          >
-                            {l.status}
-                          </span>
-                          {(l.isSuppressed || l.doNotContact) && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                                l.suppressionReason === "BOUNCED"
-                                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
-                                  : l.suppressionReason === "UNSUBSCRIBED"
-                                    ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300"
-                                    : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                                l.status === "lost"
+                                  ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                                  : l.status === "converted"
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                               }`}
                             >
-                              <Ban className="h-3 w-3" />
-                              {l.suppressionReason === "BOUNCED"
-                                ? "Bounced"
-                                : l.suppressionReason === "UNSUBSCRIBED"
-                                  ? "Unsubscribed"
-                                  : "Do Not Contact"}
+                              {l.status}
                             </span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`font-medium ${heading}`}>
-                            {l.score}
-                          </span>
-
-                          <div
-                            className={`h-1.5 w-16 overflow-hidden rounded-full ${
-                              darkMode ? "bg-slate-800" : "bg-slate-100"
-                            }`}
-                          >
-                            <div
-                              className="h-full bg-gradient-to-r from-[#00b5ad] to-[#2dd4bf]"
-                              style={{ width: `${l.score}%` }}
-                            />
+                            {(l.isSuppressed || l.doNotContact) && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                                  l.suppressionReason === "BOUNCED"
+                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                                    : l.suppressionReason === "UNSUBSCRIBED"
+                                      ? "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300"
+                                      : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                                }`}
+                              >
+                                <Ban className="h-3 w-3" />
+                                {l.suppressionReason === "BOUNCED"
+                                  ? "Bounced"
+                                  : l.suppressionReason === "UNSUBSCRIBED"
+                                    ? "Unsubscribed"
+                                    : "Do Not Contact"}
+                              </span>
+                            )}
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td
-                        className="py-3 px-4 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {isMember && (
-                          <button
-                            onClick={(e) => remove(l.id, e)}
-                            className="text-red-500 hover:text-red-700 text-xs"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className={`font-medium ${heading}`}>
+                              {l.score}
+                            </span>
+
+                            <div
+                              className={`h-1.5 w-16 overflow-hidden rounded-full ${
+                                darkMode ? "bg-slate-800" : "bg-slate-100"
+                              }`}
+                            >
+                              <div
+                                className="h-full bg-gradient-to-r from-[#00b5ad] to-[#2dd4bf]"
+                                style={{ width: `${l.score}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+
+                        <td
+                          className="py-3 px-4 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {isMember && (
+                            <button
+                              onClick={(e) => remove(l.id, e)}
+                              className="text-red-500 hover:text-red-700 text-xs"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {pages > 1 && (
